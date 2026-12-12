@@ -201,7 +201,36 @@ Claude Code reads `CLAUDE.md`, not `AGENTS.md`. To share instructions, `CLAUDE.m
 
 ### Discovery
 
-Filename match (`AGENTS.md`) in project roots (directories containing `.git`).
+The project registry recognizes `AGENTS.md`, `PRODUCT.md`, `DESIGN.md` and `ARCHITECTURE.md` in known Git projects.
+Project sync includes these files. Tool support for reading them varies, so link the guides from `AGENTS.md`.
+
+### Project guidance
+
+Run these commands from an existing directory. Each accepts an optional project path and the global `--format json` flag.
+
+```sh
+agentspec project init --dry-run
+agentspec project init --sessions "approval mode"
+agentspec project check
+```
+
+`init` creates missing files only. An existing `AGENTS.md` receives suggested links in the report and stays unchanged.
+The preview shows all proposed text without creating a store. The command refuses symlinked guide paths.
+
+| Guide | Decisions to record |
+|---|---|
+| PRODUCT.md | Who uses the project, what success means and which goals are outside scope |
+| DESIGN.md | Main flow, shared interaction rules, failure and recovery |
+| ARCHITECTURE.md | Component ownership, data flow, constraints and verification |
+
+The drafts link to existing documentation, manifests and code directories. Review those sources and the reported recent commits.
+Use `--sessions TOPIC` to locate up to five sessions with matching user messages under the project directory.
+The report contains tool, session ID and message index. Session content and identifiers stay out of generated files.
+Review relevant messages locally. Confirm decisions against current implementation and tests. Keep private details out of the guides.
+
+Replace the draft questions and remove the draft notice. Add any missing reading instructions.
+`check` exits with status 1 for missing or empty files, draft notices, missing guide links or broken relative inline links.
+It checks local file paths, excluding anchors and web URLs. Review factual accuracy separately.
 
 ### Adoption
 
