@@ -123,9 +123,16 @@ fn main() -> color_eyre::Result<()> {
         .capture_span_trace_by_default(false)
         .display_env_section(false)
         .install()?;
-    config::ensure_dirs()?;
-
     let cli = Cli::parse();
+    // Local guidance commands never need to create or migrate the shared store.
+    if !matches!(
+        cli.command,
+        Some(Command::Project {
+            action: ProjectAction::Init { .. } | ProjectAction::Check { .. }
+        })
+    ) {
+        config::ensure_dirs()?;
+    }
 
     match cli.command {
         None => {
@@ -178,42 +185,45 @@ fn main() -> color_eyre::Result<()> {
             inventory::save_config(&cfg)?;
         }
         Some(Command::Project { action }) => {
-            let mut cfg = inventory::load_config()?;
+            let json = cli.format == OutputFormat::Json;
             match action {
-                ProjectAction::Sync { project } => {
-                    if let Some(name) = project {
-                        ops::project_sync::sync_project(
-                            &mut cfg,
-                            &name,
-                            cli.format == OutputFormat::Json,
-                        )?;
-                    } else {
-                        ops::project_sync::sync_all(&mut cfg, cli.format == OutputFormat::Json)?;
+                ProjectAction::Init {
+                    path,
+                    dry_run,
+                    sessions,
+                } => {
+                    ops::project_guidance::init(&path, dry_run, sessions.as_deref(), json)?;
+                }
+                ProjectAction::Check { path } => {
+                    if !ops::project_guidance::check(&path, json)? {
+                        std::process::exit(1);
                     }
                 }
+                ProjectAction::Sync { project } => {
+                    let mut cfg = inventory::load_config()?;
+                    if let Some(name) = project {
+                        ops::project_sync::sync_project(&mut cfg, &name, json)?;
+                    } else {
+                        ops::project_sync::sync_all(&mut cfg, json)?;
+                    }
+                    inventory::save_config(&cfg)?;
+                }
                 ProjectAction::Desync { project } => {
-                    ops::project_sync::desync_project(
-                        &mut cfg,
-                        &project,
-                        cli.format == OutputFormat::Json,
-                    )?;
+                    let mut cfg = inventory::load_config()?;
+                    ops::project_sync::desync_project(&mut cfg, &project, json)?;
+                    inventory::save_config(&cfg)?;
                 }
                 ProjectAction::Remove { project } => {
-                    ops::project_sync::remove_synced_project(
-                        &mut cfg,
-                        &project,
-                        cli.format == OutputFormat::Json,
-                    )?;
+                    let mut cfg = inventory::load_config()?;
+                    ops::project_sync::remove_synced_project(&mut cfg, &project, json)?;
+                    inventory::save_config(&cfg)?;
                 }
                 ProjectAction::Status { project } => {
-                    ops::project_sync::project_status(
-                        &cfg,
-                        project.as_deref(),
-                        cli.format == OutputFormat::Json,
-                    )?;
+                    let cfg = inventory::load_config()?;
+                    ops::project_sync::project_status(&cfg, project.as_deref(), json)?;
+                    inventory::save_config(&cfg)?;
                 }
             }
-            inventory::save_config(&cfg)?;
         }
         Some(Command::Session { action }) => match action {
             SessionAction::Policy => {

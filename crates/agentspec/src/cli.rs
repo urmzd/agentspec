@@ -109,7 +109,7 @@ pub enum Command {
         #[command(subcommand)]
         action: SessionAction,
     },
-    /// Manage project sync (sync instruction files into ~/.agents/projects/)
+    /// Create, check and sync project guidance
     Project {
         #[command(subcommand)]
         action: ProjectAction,
@@ -363,6 +363,24 @@ first under <config dir>/backups/<timestamp>/<tool>/.")]
 
 #[derive(Subcommand)]
 pub enum ProjectAction {
+    /// Draft missing project guides without replacing existing files
+    Init {
+        /// Project root
+        #[arg(default_value = ".")]
+        path: std::path::PathBuf,
+        /// Preview the complete drafts without writing files
+        #[arg(long)]
+        dry_run: bool,
+        /// Find local user messages about this topic. Report references only
+        #[arg(long, value_name = "TOPIC")]
+        sessions: Option<String>,
+    },
+    /// Check for missing guides, unfinished drafts and broken local links
+    Check {
+        /// Project root
+        #[arg(default_value = ".")]
+        path: std::path::PathBuf,
+    },
     /// Sync a project's instruction files into ~/.agents/projects/
     Sync {
         /// Project name or path (syncs all if omitted)

@@ -179,6 +179,17 @@ agentspec session export claude --last -o handoff.md
 agentspec session sync claude codex --last # portable handoff staged for another tool
 ```
 
+## Scaffold project guidance
+
+Run `agentspec project init --dry-run --format json` in the project root.
+Review existing instructions, the linked repository files and recent commits. For an unresolved decision, add `--sessions "topic"` to search local user messages.
+Check the referenced messages against tests and accepted decisions. Omit private details and transcript text from documentation.
+
+Run `agentspec project init` to create missing files. Apply suggested links to existing AGENTS.md without replacing prior instructions.
+Record goals and boundaries in PRODUCT.md, interaction and recovery in DESIGN.md, and ownership and checks in ARCHITECTURE.md.
+Replace the questions with supported decisions, remove draft notices and run `agentspec project check`.
+Review factual drift separately. Keep uncertain claims out of the guides.
+
 ## Everything else
 
 ```sh
