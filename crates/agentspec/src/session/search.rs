@@ -464,6 +464,14 @@ fn to_result(session: &SessionIR, matches: Vec<MessageMatch>, match_count: usize
 /// Run the search. Sessions are visited newest first, so `--limit` returns the
 /// most recent matches rather than an arbitrary slice.
 pub fn search(q: &SearchQuery) -> Result<SearchReport> {
+    search_scoped(q, |_| true)
+}
+
+/// Apply an additional metadata boundary before opening matching transcripts.
+pub fn search_scoped(
+    q: &SearchQuery,
+    include: impl Fn(&SessionMetaIR) -> bool,
+) -> Result<SearchReport> {
     let matcher = Matcher::build(q)?;
     let sources: Vec<String> = adapters::available_session_adapters()
         .iter()
@@ -480,7 +488,7 @@ pub fn search(q: &SearchQuery) -> Result<SearchReport> {
 
     let candidates: Vec<SessionMetaIR> = discover::discover_all_sessions()?
         .into_iter()
-        .filter(|m| passes_meta(m, q))
+        .filter(|m| passes_meta(m, q) && include(m))
         .collect();
 
     // Roles narrow which messages a query may match. Without a query there is

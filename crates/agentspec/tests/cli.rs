@@ -2435,3 +2435,192 @@ fn profile_commands_reject_unknown_names() {
     assert!(out.status.success());
     assert_eq!(stdout_json(&out.stdout), serde_json::json!([]));
 }
+
+#[test]
+fn guidance_preview_is_read_only_and_matches_created_files() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("app");
+    fs::create_dir_all(root.join("docs/architecture")).unwrap();
+    fs::write(
+        root.join("docs/architecture/overview.md"),
+        "Existing design",
+    )
+    .unwrap();
+    fs::write(root.join("README.md"), "Private release notes").unwrap();
+    git(&root, &["init", "-q"]);
+    git(&root, &["add", "README.md"]);
+    git(
+        &root,
+        &[
+            "-c",
+            "user.name=Example",
+            "-c",
+            "user.email=demo@example.org",
+            "commit",
+            "--no-gpg-sign",
+            "-qm",
+            "Private commit",
+        ],
+    );
+    let run = |extra: &[&str]| {
+        let output = agentspec(home.path())
+            .args(["project", "init", "app", "--format", "json"])
+            .args(extra)
+            .assert()
+            .success();
+        stdout_json(&output.get_output().stdout)
+    };
+    let preview = run(&["--dry-run"]);
+    assert!(!home.path().join(".agents").exists());
+    assert!(!root.join("PRODUCT.md").exists());
+    assert_eq!(preview["drafts"].as_array().unwrap().len(), 4);
+    assert_eq!(preview["recent_commits"].as_array().unwrap().len(), 1);
+    assert!(!preview.to_string().contains("Private"));
+    let created = run(&[]);
+    assert_eq!(created["drafts"], preview["drafts"]);
+    for draft in created["drafts"].as_array().unwrap() {
+        let path = root.join(draft["file"].as_str().unwrap());
+        assert_eq!(
+            fs::read_to_string(path).unwrap(),
+            draft["content"].as_str().unwrap()
+        );
+    }
+    assert!(
+        fs::read_to_string(root.join("ARCHITECTURE.md"))
+            .unwrap()
+            .contains("(docs/architecture/overview.md)")
+    );
+    assert!(run(&[])["drafts"].as_array().unwrap().is_empty());
+    agentspec(home.path())
+        .args(["project", "check", "app"])
+        .assert()
+        .code(1);
+    assert!(!home.path().join(".agents").exists());
+}
+
+#[test]
+fn guidance_preserves_existing_files_and_reports_drift() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    fs::write(root.join("AGENTS.md"), "Keep [product](./PRODUCT.md#goals)").unwrap();
+    fs::write(root.join("PRODUCT.md"), "People use this CLI.").unwrap();
+    let output = agentspec(root)
+        .args(["project", "init", "--format", "json"])
+        .assert()
+        .success();
+    let result = stdout_json(&output.get_output().stdout);
+    let proposed = result["suggested_links"].as_str().unwrap();
+    assert!(!proposed.contains("PRODUCT.md"));
+    assert!(proposed.contains("DESIGN.md"));
+    assert_eq!(
+        fs::read_to_string(root.join("AGENTS.md")).unwrap(),
+        "Keep [product](./PRODUCT.md#goals)"
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("PRODUCT.md")).unwrap(),
+        "People use this CLI."
+    );
+    let check = |code| {
+        let output = agentspec(root)
+            .args(["project", "check", "--format", "json"])
+            .assert()
+            .code(code);
+        stdout_json(&output.get_output().stdout)
+    };
+    assert!(check(1)["issues"].to_string().contains("Link DESIGN.md"));
+    fs::write(
+        root.join("AGENTS.md"),
+        format!("[goals](PRODUCT.md)\n{proposed}"),
+    )
+    .unwrap();
+    fs::write(root.join("DESIGN.md"), "Keep [help](README.md) available.").unwrap();
+    fs::write(root.join("ARCHITECTURE.md"), "Local CLI.").unwrap();
+    assert!(check(1)["issues"].to_string().contains("README.md"));
+    fs::write(root.join("README.md"), "Help").unwrap();
+    assert_eq!(check(0)["ok"], true);
+    fs::remove_file(root.join("PRODUCT.md")).unwrap();
+    assert!(
+        check(1)["issues"]
+            .to_string()
+            .contains("Missing PRODUCT.md")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn guidance_refuses_symlink_before_writing() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    std::os::unix::fs::symlink("outside", root.join("AGENTS.md")).unwrap();
+    agentspec(root).args(["project", "init"]).assert().failure();
+    assert!(!root.join("PRODUCT.md").exists());
+    assert!(!root.join("outside").exists());
+}
+
+#[test]
+fn guidance_scopes_user_session_references_without_publishing_content() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("app");
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::create_dir(home.path().join("app-old")).unwrap();
+    for (id, cwd, prompt) in [
+        ("relevant", "app/src", "intent private prompt"),
+        ("sibling", "app-old", "intent private sibling"),
+        ("agent", "app", "unrelated"),
+    ] {
+        write_claude_session(home.path(), "-test", id, prompt, "intent private reply");
+        let file = home
+            .path()
+            .join(format!(".claude/projects/-test/{id}.jsonl"));
+        let text = fs::read_to_string(&file)
+            .unwrap()
+            .replace("/tmp/proj", &home.path().join(cwd).to_string_lossy());
+        fs::write(file, text).unwrap();
+    }
+    let output = agentspec(home.path())
+        .args([
+            "project",
+            "init",
+            "app",
+            "--sessions",
+            "intent",
+            "--format",
+            "json",
+        ])
+        .assert()
+        .success();
+    let report = stdout_json(&output.get_output().stdout);
+    let refs = report["session_references"].as_array().unwrap();
+    assert_eq!(refs.len(), 1, "{report}");
+    assert_eq!(refs[0]["id"], "relevant");
+    assert!(!report.to_string().contains("private"));
+    assert!(!report["drafts"].to_string().contains("relevant"));
+}
+
+#[test]
+fn guidance_discovery_syncs_all_three_guides() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let root = home.join("app");
+    fs::create_dir_all(root.join(".git")).unwrap();
+    agentspec(home)
+        .args(["project", "init", "app"])
+        .assert()
+        .success();
+    agentspec(home)
+        .args(["project", "sync", root.to_str().unwrap()])
+        .assert()
+        .success();
+    let store = fs::read_dir(home.join(".agents/projects"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    for name in ["PRODUCT.md", "DESIGN.md", "ARCHITECTURE.md"] {
+        assert_eq!(
+            fs::read(store.join(name)).unwrap(),
+            fs::read(root.join(name)).unwrap()
+        );
+    }
+}

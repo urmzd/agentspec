@@ -165,7 +165,10 @@ agentspec profile remove web <name>...       # Take members out
 agentspec profile delete web                 # Delete the profile; members are always linked again
 agentspec profile apply                      # Make tool directories match the current state
 
-# Project config sync
+# Project guidance and sync
+agentspec project init --dry-run             # Preview missing guides and local evidence
+agentspec project init --sessions "retries"  # Create drafts and list related user-message references
+agentspec project check                      # Check completed guides and local links
 agentspec project sync                       # Sync project instruction files to shared store
 agentspec project status                     # Show project sync state
 agentspec project desync <project>           # Stop auto-sync (synced copy stays but goes stale)
