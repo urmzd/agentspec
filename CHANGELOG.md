@@ -1,5 +1,23 @@
 # Changelog
 
+<!-- sr:release 0.18.0 -->
+## 0.18.0 (2026-12-16)
+
+### Features
+
+- **session**: link subagent traces and correlate tool results (#40) ([8516926](https://github.com/urmzd/anycontext/commit/8516926190cb4ec14eb92b91a59ed4e5da549f1d))
+- **project**: scaffold and check project guides from local evidence (#38) ([6838c3a](https://github.com/urmzd/anycontext/commit/6838c3aedb8b8338a5ceebccb6b2ca13f2d451d6))
+- **session**: archive original traces and normalized JSON for portable handoffs (#39) ([d9e305c](https://github.com/urmzd/anycontext/commit/d9e305c1196ee80295d9f8bbc58d2ff5bc293d44))
+
+### Misc
+
+- **deps**: bump actions/checkout from 6 to 7 (#37) ([d80f799](https://github.com/urmzd/anycontext/commit/d80f7992c87f61771426c5b7e79e7748e62d6bf8))
+- **release**: pin actions and keep caches out of the publishing job (#36) ([6cb638f](https://github.com/urmzd/anycontext/commit/6cb638f9d05ce9e0564b55bfcfb2d232282c23d9))
+- **showcase**: recapture screenshots (#35) ([c4d60fd](https://github.com/urmzd/anycontext/commit/c4d60fd866fe52b54ab0cc65720262cabcbc8043))
+
+[Full Changelog](https://github.com/urmzd/anycontext/compare/v0.17.0...v0.18.0)
+
+
 ## 0.17.0 (2026-11-21)
 
 ### Features
