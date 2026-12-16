@@ -348,8 +348,13 @@ pub fn print(r: &Report, top: usize) {
         style(if tools.is_empty() {
             window
         } else {
+            let subs = if t.subagent_runs > 0 {
+                format!(" · {} subagent runs", compact(t.subagent_runs as u64))
+            } else {
+                String::new()
+            };
             format!(
-                "{window} · {} active days · {}",
+                "{window} · {} active days{subs} · {}",
                 t.active_days,
                 tools.join(", ")
             )
@@ -377,14 +382,7 @@ pub fn print(r: &Report, top: usize) {
         ),
         (compact(tok.total()), "tokens".to_string()),
         (compact(tok.requests), "requests".to_string()),
-        (
-            t.sessions.to_string(),
-            if t.subagent_runs > 0 {
-                format!("sessions +{} sub", t.subagent_runs)
-            } else {
-                "sessions".to_string()
-            },
-        ),
+        (t.sessions.to_string(), "sessions".to_string()),
         (format!("{hit:.0}%"), "from cache".to_string()),
     ];
     let tw = (cols.saturating_sub(2) / tiles.len()).clamp(12, 18);

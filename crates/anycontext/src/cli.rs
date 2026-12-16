@@ -117,13 +117,13 @@ Examples:
   anycontext usage --since all --top 0      all time, every row
   anycontext usage --project anycontext --format json
 
-Cost is an estimate at API list prices. Claude prices are built in; add other
+Cost is an estimate at API list prices. Claude and OpenAI prices are built in; add other
 models to ~/.agents/pricing.yml (USD per million tokens, keyed by model prefix):
 
-  gpt-6.3:
-    input: 2.5
-    output: 10
-    cache_read: 0.25")]
+  gemini-3-flash:
+    input: 0.5
+    output: 3
+    cache_read: 0.05")]
     Usage {
         /// Start of the window: YYYY-MM-DD, RFC 3339, a relative age (7d, 24h), or `all`
         #[arg(long, default_value = "30d")]
