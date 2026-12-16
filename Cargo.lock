@@ -118,7 +118,7 @@ dependencies = [
 
 [[package]]
 name = "anycontext"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -152,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "anycontext-sdk"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "anyhow",
  "clap",

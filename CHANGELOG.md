@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.21.0 -->
+## 0.21.0 (2026-12-16)
+
+### Features
+
+- **usage**: price OpenAI models from the official pricing page (#45) ([53b55bb](https://github.com/urmzd/anycontext/commit/53b55bb007d481ba70dfa1323df6de1544475f7f))
+
+[Full Changelog](https://github.com/urmzd/anycontext/compare/v0.20.0...v0.21.0)
+
+
 <!-- sr:release 0.20.0 -->
 ## 0.20.0 (2026-12-16)
 
