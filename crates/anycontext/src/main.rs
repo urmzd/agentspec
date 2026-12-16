@@ -15,6 +15,7 @@ mod session;
 mod tools;
 mod tui;
 mod update;
+mod usage;
 
 use clap::Parser;
 use cli::{
@@ -758,6 +759,28 @@ fn main() -> color_eyre::Result<()> {
                     eprintln!("updated: {from} → {to}")
                 }
             }
+        }
+        Some(Command::Usage {
+            since,
+            until,
+            source,
+            project,
+            top,
+        }) => {
+            let parse = |s: &str| -> error::Result<Option<chrono::DateTime<chrono::Utc>>> {
+                if s.eq_ignore_ascii_case("all") {
+                    Ok(None)
+                } else {
+                    session::search::parse_time(s).map(Some)
+                }
+            };
+            let query = usage::Query {
+                since: parse(&since)?,
+                until: until.as_deref().map(parse).transpose()?.flatten(),
+                source,
+                project,
+            };
+            ops::usage::run(&query, top, cli.format == OutputFormat::Json)?;
         }
         Some(Command::Version) => {
             println!("anycontext {}", env!("CARGO_PKG_VERSION"));

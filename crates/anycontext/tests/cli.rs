@@ -292,6 +292,55 @@ fn session_list_json_empty_is_empty_array() {
 }
 
 #[test]
+fn usage_json_splits_cost_effort_and_calls() {
+    let tmp = tempfile::tempdir().unwrap();
+    let proj = tmp
+        .path()
+        .join(".claude")
+        .join("projects")
+        .join("-tmp-proj");
+    fs::create_dir_all(&proj).unwrap();
+    fs::write(
+        proj.join("u-1.jsonl"),
+        concat!(
+            r#"{"type":"user","cwd":"/tmp/proj","timestamp":"2026-01-02T03:04:05Z","message":{"content":"<command-name>/compact</command-name>"}}"#,
+            "\n",
+            r#"{"type":"assistant","effort":"high","cwd":"/tmp/proj","timestamp":"2026-01-02T03:04:06Z","message":{"id":"msg_1","model":"claude-sonnet-5-5","usage":{"input_tokens":1000000,"output_tokens":100000},"content":[{"type":"tool_use","id":"t1","name":"Skill","input":{"skill":"commit"}},{"type":"tool_use","id":"t2","name":"mcp__slack__post","input":{}}]}}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+
+    let out = anycontext(tmp.path())
+        .args(["--format", "json", "usage", "--since", "all"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v = stdout_json(&out.stdout);
+    // Sonnet 5.5: $2 in + $10 out per million tokens.
+    assert_eq!(v["totals"]["sessions"], 1);
+    assert_eq!(v["totals"]["requests"], 1);
+    assert!((v["totals"]["cost_usd"].as_f64().unwrap() - 3.0).abs() < 1e-9);
+    assert_eq!(v["by_effort"][0]["key"], "high");
+    assert_eq!(v["by_model"][0]["key"], "claude-sonnet-5-5");
+    assert_eq!(v["skills"][0]["name"], "commit");
+    assert_eq!(v["mcp_servers"][0]["name"], "slack");
+    assert_eq!(v["commands"][0]["name"], "compact");
+
+    // The default 30-day window leaves the January session out.
+    let out = anycontext(tmp.path())
+        .args(["--format", "json", "usage"])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(stdout_json(&out.stdout)["totals"]["requests"], 0);
+}
+
+#[test]
 fn session_list_and_export_json() {
     let tmp = tempfile::tempdir().unwrap();
     let proj = tmp
