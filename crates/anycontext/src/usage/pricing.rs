@@ -1,16 +1,17 @@
 //! Per-model token prices, used to estimate what a session cost.
 //!
 //! The built-in table covers Claude models, from
-//! https://platform.claude.com/docs/en/about-claude/pricing. Other vendors
-//! publish prices that change often, so they are left out: their tokens are
-//! still counted, and `~/.agents/pricing.yml` can add or override any model.
+//! https://platform.claude.com/docs/en/about-claude/pricing, and the OpenAI
+//! models Codex runs, from https://developers.openai.com/api/docs/pricing.
+//! A model missing from both is still counted, and `~/.agents/pricing.yml`
+//! can add or override any model.
 //!
 //! ```yaml
 //! # ~/.agents/pricing.yml: USD per million tokens, keyed by model id prefix
-//! gpt-6.3:
-//!   input: 2.5
-//!   output: 10
-//!   cache_read: 0.25
+//! gemini-3-flash:
+//!   input: 0.5
+//!   output: 3
+//!   cache_read: 0.05
 //! ```
 
 use std::collections::BTreeMap;
@@ -86,7 +87,21 @@ pub struct Billable {
 
 const WEB_SEARCH_USD: f64 = 0.01;
 
-/// Claude prices from the official pricing page, by model id prefix.
+/// OpenAI's long-context tier: prompts over this many input tokens pay the
+/// long rates for the whole request.
+const OPENAI_LONG_CONTEXT: u64 = 272_000;
+
+/// OpenAI rates: input, cached input and output, short then long context.
+/// OpenAI bills no separate cache write, so a write costs plain input.
+fn openai(short: [f64; 3], long: [f64; 3]) -> Price {
+    let rates = |[input, cached, output]: [f64; 3]| Rates::new(input, input, input, cached, output);
+    Price {
+        base: rates(short),
+        long: Some((OPENAI_LONG_CONTEXT, rates(long))),
+    }
+}
+
+/// Built-in prices from the official pricing pages, by model id prefix.
 fn builtin() -> Vec<(&'static str, Price)> {
     let p = |r: Rates| Price {
         base: r,
@@ -162,6 +177,28 @@ fn builtin() -> Vec<(&'static str, Price)> {
             },
         ),
         ("claude-haiku-4-5", p(Rates::new(1.0, 1.25, 2.0, 0.10, 5.0))),
+        // OpenAI, Standard tier.
+        (
+            "gpt-6.3-astra",
+            openai([8.0, 0.40, 40.0], [16.0, 0.80, 60.0]),
+        ),
+        (
+            "gpt-6.2-astra",
+            openai([8.0, 0.40, 40.0], [16.0, 0.80, 60.0]),
+        ),
+        ("gpt-6.2-sol", openai([2.0, 0.10, 10.0], [4.0, 0.20, 15.0])),
+        ("gpt-6.1-terra", openai([1.0, 0.05, 5.0], [2.0, 0.10, 7.5])),
+        ("gpt-6.1-sol", openai([2.0, 0.10, 10.0], [4.0, 0.20, 15.0])),
+        ("gpt-6-astra", openai([10.0, 1.0, 50.0], [20.0, 2.0, 75.0])),
+        ("gpt-6-sol", openai([2.0, 0.20, 10.0], [4.0, 0.40, 15.0])),
+        ("gpt-6-luna", openai([0.10, 0.01, 0.50], [0.20, 0.02, 0.75])),
+        (
+            "gpt-5.3-codex",
+            p(Rates::new(1.75, 1.75, 1.75, 0.175, 14.0)),
+        ),
+        // Codex auto-review safety checks are free:
+        // https://help.openai.com/en/articles/20001106-codex-rate-card
+        ("codex-auto-review", p(Rates::new(0.0, 0.0, 0.0, 0.0, 0.0))),
     ]
 }
 
@@ -171,7 +208,7 @@ pub struct PriceBook {
 }
 
 impl PriceBook {
-    /// Built-in Claude prices plus `~/.agents/pricing.yml`, which wins.
+    /// Built-in prices plus `~/.agents/pricing.yml`, which wins.
     pub fn load() -> Self {
         let mut book = Self::builtin();
         let path = config::agents_base_dir().join("pricing.yml");
@@ -301,7 +338,7 @@ mod tests {
         assert!(book.knows("us.anthropic.claude-sonnet-4-5-20250929-v1:0"));
         assert!(book.knows("anthropic/claude-haiku-4-5"));
         assert!(book.knows("claude-opus-5-5[1m]"));
-        assert!(!book.knows("gpt-6.3-astra"));
+        assert!(!book.knows("gpt-4.1"));
         assert!(!book.knows("claude-opus-55"));
     }
 
@@ -340,7 +377,7 @@ mod tests {
     fn overrides_add_models_and_default_cache_rates() {
         let mut book = PriceBook::builtin();
         let overrides: BTreeMap<String, Rates> =
-            serde_yaml_ng::from_str("gpt-6.3:\n  input: 2\n  output: 8\n").unwrap();
+            serde_yaml_ng::from_str("gpt-7:\n  input: 2\n  output: 8\n").unwrap();
         book.apply(overrides);
         let b = Billable {
             input: 1_000_000,
@@ -348,8 +385,35 @@ mod tests {
             output: 1_000_000,
             ..Default::default()
         };
-        let usd = book.cost("gpt-6.3-astra", &b).unwrap();
+        let usd = book.cost("gpt-7-nova", &b).unwrap();
         assert!((usd - (2.0 + 0.2 + 8.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn openai_models_price_cached_input_and_long_context() {
+        let book = PriceBook::builtin();
+        let short = Billable {
+            input: 100_000,
+            cache_read: 100_000,
+            output: 10_000,
+            ..Default::default()
+        };
+        // gpt-6.3-astra short: 0.1M * 8 + 0.1M * 0.40 + 0.01M * 40.
+        let usd = book.cost("gpt-6.3-astra", &short).unwrap();
+        assert!((usd - (0.8 + 0.04 + 0.4)).abs() < 1e-9);
+        // Over 272k input tokens, the whole request pays the long rates.
+        let long = Billable {
+            input: 100_000,
+            cache_read: 200_000,
+            output: 10_000,
+            ..Default::default()
+        };
+        let usd = book.cost("gpt-6.3-astra", &long).unwrap();
+        assert!((usd - (1.6 + 0.16 + 0.6)).abs() < 1e-9);
+        // gpt-6.2-sol does not borrow gpt-6.2-astra's price.
+        let usd = book.cost("gpt-6.2-sol", &short).unwrap();
+        assert!((usd - (0.2 + 0.01 + 0.1)).abs() < 1e-9);
+        assert_eq!(book.cost("codex-auto-review", &short), Some(0.0));
     }
 
     #[test]

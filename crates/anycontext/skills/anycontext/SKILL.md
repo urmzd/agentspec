@@ -197,7 +197,7 @@ anycontext usage --project anycontext --format json
 anycontext usage --since all --top 0            # all time, every row
 ```
 
-Cost is an estimate at API list prices. Claude prices are built in. Add other
+Cost is an estimate at API list prices. Claude and OpenAI prices are built in. Add other
 models to `~/.agents/pricing.yml` (USD per million tokens, keyed by model id
 prefix), or their requests show as unpriced.
 
