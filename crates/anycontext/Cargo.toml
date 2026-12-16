@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "Your context, any agent: skills, subagents, MCP servers, memories and sessions synced into every AI coding tool"
+keywords = ["ai-agents", "claude-code", "mcp", "agent-skills", "codex"]
+categories = ["command-line-utilities", "development-tools"]
 
 [[bin]]
 name = "anycontext"
