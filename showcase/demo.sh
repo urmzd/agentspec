@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Launch the agentspec TUI against a sanitized demo HOME for showcase capture.
+# Launch the anycontext TUI against a sanitized demo HOME for showcase capture.
 #
 # teasr runs this as the terminal scene command (see ../teasr.toml). Captures
 # must never show real user data, so everything the TUI renders is seeded
 # below from scratch on every run: fake skills, agents, MCP servers, sessions,
-# memories, and projects, wired together by running the real agentspec
+# memories, and projects, wired together by running the real anycontext
 # pipeline (sync --adopt, mcp add, fleet start) inside the demo HOME.
 set -euo pipefail
 
@@ -12,15 +12,15 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(dirname "$script_dir")"
 
 # Prefer the freshly built binary so captures match the branch under review.
-if [[ -x "$repo_root/target/release/agentspec" ]]; then
-  agentspec="$repo_root/target/release/agentspec"
-elif [[ -x "$repo_root/target/debug/agentspec" ]]; then
-  agentspec="$repo_root/target/debug/agentspec"
+if [[ -x "$repo_root/target/release/anycontext" ]]; then
+  anycontext="$repo_root/target/release/anycontext"
+elif [[ -x "$repo_root/target/debug/anycontext" ]]; then
+  anycontext="$repo_root/target/debug/anycontext"
 else
-  agentspec="$(command -v agentspec)"
+  anycontext="$(command -v anycontext)"
 fi
 
-demo="${AGENTSPEC_DEMO_HOME:-/tmp/agentspec-demo}"
+demo="${ANYCONTEXT_DEMO_HOME:-/tmp/anycontext-demo}"
 rm -rf "$demo"
 mkdir -p "$demo"
 export HOME="$demo"
@@ -122,19 +122,19 @@ seed_memory "$p2" design-tokens project "Use the shared token package for colors
 seed_memory "$p3" batch-windows reference "Nightly batch window is 02:00-04:00 UTC; see the runbook for overrides"
 
 # ── MCP servers + fleet + adopt/link everything through the real pipeline ──
-"$agentspec" mcp add github --command gh-mcp --args "serve" >/dev/null 2>&1 || true
-"$agentspec" mcp add docs --url "https://docs.example.com/mcp" --type http >/dev/null 2>&1 || true
-"$agentspec" mcp add postgres --command pg-mcp --args "serve --readonly" --env "PG_DATABASE=demo" >/dev/null 2>&1 || true
-"$agentspec" sync --fast --adopt >/dev/null 2>&1 || true
+"$anycontext" mcp add github --command gh-mcp --args "serve" >/dev/null 2>&1 || true
+"$anycontext" mcp add docs --url "https://docs.example.com/mcp" --type http >/dev/null 2>&1 || true
+"$anycontext" mcp add postgres --command pg-mcp --args "serve --readonly" --env "PG_DATABASE=demo" >/dev/null 2>&1 || true
+"$anycontext" sync --fast --adopt >/dev/null 2>&1 || true
 for name in api-design code-review release-notes sql-tuning test-coverage docs-writer reviewer architect triager; do
   for tool in codex gemini-cli cursor; do
-    "$agentspec" manage link --symlink "$name" "$tool" >/dev/null 2>&1 || true
+    "$anycontext" manage link --symlink "$name" "$tool" >/dev/null 2>&1 || true
   done
 done
-"$agentspec" fleet --backend store start demo >/dev/null 2>&1 || true
-"$agentspec" fleet --backend store adopt demo store:demo:agent-1 --name reviewer --tool claude >/dev/null 2>&1 || true
-"$agentspec" fleet --backend store adopt demo store:demo:agent-2 --name migrator --tool codex >/dev/null 2>&1 || true
-"$agentspec" fleet --backend store mark demo store:demo:agent-2 idle --note "waiting on review" >/dev/null 2>&1 || true
+"$anycontext" fleet --backend store start demo >/dev/null 2>&1 || true
+"$anycontext" fleet --backend store adopt demo store:demo:agent-1 --name reviewer --tool claude >/dev/null 2>&1 || true
+"$anycontext" fleet --backend store adopt demo store:demo:agent-2 --name migrator --tool codex >/dev/null 2>&1 || true
+"$anycontext" fleet --backend store mark demo store:demo:agent-2 idle --note "waiting on review" >/dev/null 2>&1 || true
 
 cd "$demo"
-exec "$agentspec"
+exec "$anycontext"

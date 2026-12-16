@@ -61,7 +61,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Verify the published tarball builds on its own
-        run: cargo publish --dry-run -p agentspec --locked
+        run: cargo publish --dry-run -p anycontext --locked
 
   integrate:
     name: Integration
@@ -72,19 +72,19 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build agentspec
+      - name: Build anycontext
         run: cargo build --release
 
       - name: Verify binary runs
         run: |
-          ./target/release/agentspec --help
-          ./target/release/agentspec --format json status | jq -e '.managed'
+          ./target/release/anycontext --help
+          ./target/release/anycontext --format json status | jq -e '.managed'
 
       # Each json-emitting subcommand must put exactly one JSON document on
       # stdout; jq -e fails the job on contaminated or missing output.
       - name: Verify --format json contract
         run: |
-          bin=./target/release/agentspec
+          bin=./target/release/anycontext
           $bin --format json status --fast | jq -e '.managed'
           $bin --format json sync --fast | jq -e '.projects_resynced >= 0'
           $bin --format json manage list | jq -e '.unmanaged'

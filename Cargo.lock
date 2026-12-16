@@ -18,54 +18,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
-name = "agentspec"
-version = "0.18.0"
-dependencies = [
- "anyhow",
- "assert_cmd",
- "chrono",
- "clap",
- "color-eyre",
- "console 0.15.11",
- "crossterm",
- "dirs",
- "fuzzy-matcher",
- "hex",
- "insta",
- "pathdiff",
- "proptest",
- "ratatui",
- "rayon",
- "regex",
- "rusqlite",
- "serde",
- "serde_json",
- "serde_norway",
- "sha2 0.11.1",
- "skim",
- "tempfile",
- "thiserror 2.0.21",
- "toml_edit 0.22.27",
- "ureq",
- "walkdir",
- "zstd",
-]
-
-[[package]]
-name = "agentspec-sdk"
-version = "0.18.0"
-dependencies = [
- "anyhow",
- "clap",
- "clap_complete",
- "dirs",
- "serde",
- "serde_json",
- "serde_norway",
- "toml",
-]
-
-[[package]]
 name = "ahash"
 version = "0.8.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -162,6 +114,54 @@ dependencies = [
  "anstyle",
  "once_cell_polyfill",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "anycontext"
+version = "0.18.0"
+dependencies = [
+ "anyhow",
+ "assert_cmd",
+ "chrono",
+ "clap",
+ "color-eyre",
+ "console 0.15.11",
+ "crossterm",
+ "dirs",
+ "fuzzy-matcher",
+ "hex",
+ "insta",
+ "pathdiff",
+ "proptest",
+ "ratatui",
+ "rayon",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "serde_norway",
+ "sha2 0.11.1",
+ "skim",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml_edit 0.22.27",
+ "ureq",
+ "walkdir",
+ "zstd",
+]
+
+[[package]]
+name = "anycontext-sdk"
+version = "0.18.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "clap_complete",
+ "dirs",
+ "serde",
+ "serde_json",
+ "serde_norway",
+ "toml",
 ]
 
 [[package]]

@@ -6,13 +6,13 @@ resolver = "2"
 version = "0.18.0"
 edition = "2024"
 license = "Apache-2.0"
-repository = "https://github.com/urmzd/agentspec"
+repository = "https://github.com/urmzd/anycontext"
 authors = ["urmzd"]
-homepage = "https://github.com/urmzd/agentspec"
+homepage = "https://github.com/urmzd/anycontext"
 
 [workspace.dependencies]
 # Internal SDK crate
-agentspec-sdk = { path = "crates/agentspec-sdk", version = "0.18.0" }
+anycontext-sdk = { path = "crates/anycontext-sdk", version = "0.18.0" }
 
 # Error handling
 thiserror = "2"
@@ -55,7 +55,7 @@ assert_cmd = "2"
 insta = { version = "1", features = ["yaml"] }
 proptest = "1"
 
-# Misc (agentspec binary deps)
+# Misc (anycontext binary deps)
 color-eyre = "0.6"
 chrono = { version = "0.4", features = ["serde"] }
 walkdir = "2"

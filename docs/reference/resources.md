@@ -1,6 +1,6 @@
 # Resource Conventions
 
-Authoritative reference for all resource types agentspec manages. Each section documents the convention, file format, frontmatter schema, directory layout, and discovery strategy.
+Authoritative reference for all resource types anycontext manages. Each section documents the convention, file format, frontmatter schema, directory layout, and discovery strategy.
 
 ---
 
@@ -66,9 +66,9 @@ Fields beyond the agentskills.io spec:
 
 ### Supported Tools
 
-agentspec implements adapters for **11 tools**, all of which expose both a skills and an agents directory: Claude Code (`claude-code`), Cline (`cline`), Windsurf (`windsurf`), OpenHands (`openhands`), Gemini CLI (`gemini-cli`), GitHub Copilot (`github-copilot`), Amp (`amp`), Cursor (`cursor`), Codex (`codex`), OpenCode (`opencode`), and Kimi CLI (`kimi-cli`).
+anycontext implements adapters for **11 tools**, all of which expose both a skills and an agents directory: Claude Code (`claude-code`), Cline (`cline`), Windsurf (`windsurf`), OpenHands (`openhands`), Gemini CLI (`gemini-cli`), GitHub Copilot (`github-copilot`), Amp (`amp`), Cursor (`cursor`), Codex (`codex`), OpenCode (`opencode`), and Kimi CLI (`kimi-cli`).
 
-Other agents in the ecosystem (Goose, Roo Code, Junie, Kiro, Letta, Zed, etc.) adopt the agentskills.io format upstream but do **not** yet have a dedicated agentspec adapter; treat them as aspirational/spec reference, not as tools agentspec writes to today.
+Other agents in the ecosystem (Goose, Roo Code, Junie, Kiro, Letta, Zed, etc.) adopt the agentskills.io format upstream but do **not** yet have a dedicated anycontext adapter; treat them as aspirational/spec reference, not as tools anycontext writes to today.
 
 ### Discovery
 
@@ -135,7 +135,7 @@ Built-in agents: `Explore`, `Plan`, `general-purpose`, `statusline-setup`, `clau
 
 ### Codex Agent Format (TOML)
 
-> **Spec reference / not yet implemented.** agentspec's IR and adapter layer do **not** currently parse or emit Codex `.toml` agents; agent discovery is `.md`-only (YAML frontmatter + Markdown). The schema below is documented for reference; round-tripping Codex TOML agents through agentspec is a future addition.
+> **Spec reference / not yet implemented.** anycontext's IR and adapter layer do **not** currently parse or emit Codex `.toml` agents; agent discovery is `.md`-only (YAML frontmatter + Markdown). The schema below is documented for reference; round-tripping Codex TOML agents through anycontext is a future addition.
 
 | Field | Required | Description |
 |-------|----------|-------------|
@@ -209,9 +209,9 @@ Project sync includes these files. Tool support for reading them varies, so link
 Run these commands from an existing directory. Each accepts an optional project path and the global `--format json` flag.
 
 ```sh
-agentspec project init --dry-run
-agentspec project init --sessions "approval mode"
-agentspec project check
+anycontext project init --dry-run
+anycontext project init --sessions "approval mode"
+anycontext project check
 ```
 
 `init` creates missing files only. An existing `AGENTS.md` receives suggested links in the report and stays unchanged.
@@ -305,7 +305,7 @@ Editor/tool-specific instruction files that live alongside project code, each re
 
 ### Known Files
 
-This table mirrors `PROJECT_FILES` in `crates/agentspec/src/project_files.rs`.
+This table mirrors `PROJECT_FILES` in `crates/anycontext/src/project_files.rs`.
 
 | Project file | Tool | Global file |
 |--------------|------|-------------|
@@ -332,7 +332,7 @@ Filename match against the known list during filesystem walk. Detected as `Instr
 
 ### Project Sync
 
-agentspec's `project sync` command copies instruction files into `~/.agents/projects/<key>/` as a shared snapshot, where `<key>` is the project's full path encoded Claude-style (`/Users/u/work/app` becomes `-Users-u-work-app`), so two projects sharing a folder name never collide. The project root (identified by a `.git` directory) is the canonical source. `project desync`/`project remove` accept the key, the full path, or a directory basename when it is unambiguous.
+anycontext's `project sync` command copies instruction files into `~/.agents/projects/<key>/` as a shared snapshot, where `<key>` is the project's full path encoded Claude-style (`/Users/u/work/app` becomes `-Users-u-work-app`), so two projects sharing a folder name never collide. The project root (identified by a `.git` directory) is the canonical source. `project desync`/`project remove` accept the key, the full path, or a directory basename when it is unambiguous.
 
 ---
 
@@ -350,9 +350,9 @@ Plain markdown with YAML frontmatter (see the import schema below).
 
 ### Importing (Gemini antigravity)
 
-`agentspec plans import [gemini]` pulls Gemini CLI **antigravity** planning artifacts from `~/.gemini/antigravity/brain/<session>/` into the canonical store. For each session it reads the `task`, `implementation_plan`, and `walkthrough` artifacts, preferring the `.md.resolved` view (with `file://` links/placeholders expanded) and falling back to the raw `.md`, and merges metadata from the sibling `.md.metadata.json`. Each artifact lands at `~/.agents/plans/<artifact>-<short-uuid>.md` (artifact base with underscores swapped for hyphens, plus the first 8 chars of the session UUID).
+`anycontext plans import [gemini]` pulls Gemini CLI **antigravity** planning artifacts from `~/.gemini/antigravity/brain/<session>/` into the canonical store. For each session it reads the `task`, `implementation_plan`, and `walkthrough` artifacts, preferring the `.md.resolved` view (with `file://` links/placeholders expanded) and falling back to the raw `.md`, and merges metadata from the sibling `.md.metadata.json`. Each artifact lands at `~/.agents/plans/<artifact>-<short-uuid>.md` (artifact base with underscores swapped for hyphens, plus the first 8 chars of the session UUID).
 
-`agentspec plans list` lists the plans in the canonical store.
+`anycontext plans list` lists the plans in the canonical store.
 
 #### Imported Frontmatter Schema
 
@@ -367,7 +367,7 @@ Plain markdown with YAML frontmatter (see the import schema below).
 
 ### Discovery
 
-Plans are **discovered** by scanning `~/.agents/plans/*.md`. They are first-class resources (`ResourceKind::Plan`) in agentspec's inventory; `status` and `manage list` surface them, showing any untracked plan as unmanaged.
+Plans are **discovered** by scanning `~/.agents/plans/*.md`. They are first-class resources (`ResourceKind::Plan`) in anycontext's inventory; `status` and `manage list` surface them, showing any untracked plan as unmanaged.
 
 > Plans do **not** appear in the **Configs** TUI tab. That tab shows per-project file-readiness indicators for project configs / instruction files / llms.txt, not plans.
 
@@ -419,7 +419,7 @@ Four read sources are supported: `claude`, `codex`, `copilot`, `gemini`.
 
 ### Format
 
-Native tool schemas (JSONL / SQLite, tool-specific). Exportable as portable markdown via `agentspec session export <source> [id] [--last]`.
+Native tool schemas (JSONL / SQLite, tool-specific). Exportable as portable markdown via `anycontext session export <source> [id] [--last]`.
 
 ### Copilot Enrichment
 
@@ -427,7 +427,7 @@ Copilot exports are enriched from `~/.copilot/session-store.db` (SQLite, via `ru
 
 ### Local JSON archive
 
-Run `agentspec session archive [source]` to save the sessions that the selected adapters list.
+Run `anycontext session archive [source]` to save the sessions that the selected adapters list.
 Omit the source to include Claude Code, Codex, GitHub Copilot, and Gemini CLI.
 Codex reads both `.jsonl` and `.jsonl.zst` from its sessions and archived_sessions directories.
 
@@ -441,7 +441,7 @@ New snapshots live under `~/.agents/sessions/archive/v2/<source>/<key>/`.
 The key hashes the source path, file bytes and available lineage. Repeating the command skips unchanged snapshots.
 Editing or moving a source creates another snapshot. Different files can have the same session ID.
 Search counts snapshots, including previous versions. It skips unreadable metadata with a warning.
-Run `agentspec session archive` again to capture lineage from available sources.
+Run `anycontext session archive` again to capture lineage from available sources.
 Search prefers v2 for the same source snapshot. Older v1 keys still work for export.
 Sessions available only in v1 retain their original metadata.
 
@@ -460,14 +460,14 @@ All four adapters preserve available tool call IDs in `id` and result references
 The archive contains private prompts and tool output. Compression provides no encryption.
 Keep it out of version control. Removing a source does not remove the archive.
 
-Use `agentspec session search --archived --format json` to get the normalized file path in
+Use `anycontext session search --archived --format json` to get the normalized file path in
 `results[].archive`. Each result includes an export command that works without the source.
-Use `agentspec session export <source> <key> --archived` to print the full Markdown transcript.
+Use `anycontext session export <source> <key> --archived` to print the full Markdown transcript.
 
 ### Cross-Tool Handoffs
 
-- `agentspec session sync <source> <target> [<id>] [--last]` archives the full source locally and renders a target handoff.
-- `agentspec session import <target> <file>` accepts normalized JSON, compressed normalized JSON, or an existing Markdown handoff.
+- `anycontext session sync <source> <target> [<id>] [--last]` archives the full source locally and renders a target handoff.
+- `anycontext session import <target> <file>` accepts normalized JSON, compressed normalized JSON, or an existing Markdown handoff.
 
 Both commands stage Markdown at `~/.agents/sessions/<target>/<id>.md` and leave native stores untouched.
 For JSON, the default brief handoff excludes system messages and tool output.
@@ -489,9 +489,9 @@ Open protocol for connecting AI applications to external data sources, tools, an
 
 ### Configuration Files
 
-Only three tools expose an `mcp_config_path()` and are therefore **agentspec write targets**: Claude Code (`.claude/settings.json`), Gemini CLI (`.gemini/settings.json`), and Cursor (`.cursor/mcp.json`). The remaining rows below (`~/.claude.json`, `.vscode/mcp.json`, etc.) are **spec reference** for where the MCP ecosystem stores config; agentspec does not write them.
+Only three tools expose an `mcp_config_path()` and are therefore **anycontext write targets**: Claude Code (`.claude/settings.json`), Gemini CLI (`.gemini/settings.json`), and Cursor (`.cursor/mcp.json`). The remaining rows below (`~/.claude.json`, `.vscode/mcp.json`, etc.) are **spec reference** for where the MCP ecosystem stores config; anycontext does not write them.
 
-| Tool | File | Location | agentspec write target | Docs |
+| Tool | File | Location | anycontext write target | Docs |
 |------|------|----------|------------------------|------|
 | Claude Code | `.claude/settings.json` | User/global (`mcpServers` key) | **Yes** | https://code.claude.com/docs/en/mcp |
 | Gemini CLI | `.gemini/settings.json` | User/global + project (`mcpServers` key) | **Yes** | https://geminicli.com/docs/tools/mcp-server/ |
@@ -502,7 +502,7 @@ Only three tools expose an `mcp_config_path()` and are therefore **agentspec wri
 
 ### .mcp.json Format (Project Declaration)
 
-Projects declare their MCP servers in `.mcp.json` at the project root. The tool loads it inside that project; `agentspec sync` leaves it alone so a project's servers never become global. Use `agentspec mcp add` to install a server for every project on purpose.
+Projects declare their MCP servers in `.mcp.json` at the project root. The tool loads it inside that project; `anycontext sync` leaves it alone so a project's servers never become global. Use `anycontext mcp add` to install a server for every project on purpose.
 
 ```json
 {
@@ -534,25 +534,25 @@ Projects declare their MCP servers in `.mcp.json` at the project root. The tool 
 | Tool filtering | `allowedMcpServers` in settings.json | `includeTools`/`excludeTools` per server | — |
 | HTTP transport | `type: "http"` + `url` | `httpUrl` | — |
 
-### agentspec MCP Management
+### anycontext MCP Management
 
-agentspec keeps a **canonical store** of MCP servers at `~/.agents/mcp/<name>.json` (one file per server, in the same shape tools expect) and injects each into the native configs of MCP-capable installed tools (Claude Code, Gemini CLI, Cursor).
+anycontext keeps a **canonical store** of MCP servers at `~/.agents/mcp/<name>.json` (one file per server, in the same shape tools expect) and injects each into the native configs of MCP-capable installed tools (Claude Code, Gemini CLI, Cursor).
 
 Layers:
 
 1. **Canonical store**: `~/.agents/mcp/<name>.json`, the portable source of truth.
-2. **`.mcp.json`** at a project root: a project's own declaration; `agentspec sync` does not adopt these.
+2. **`.mcp.json`** at a project root: a project's own declaration; `anycontext sync` does not adopt these.
 3. **`CodingTool::mcp_config_path()`**: each MCP-capable provider defines where its native config lives.
 
 Commands:
 
-- `agentspec mcp add <name> [--command <cmd>] [--args "a b"] [--env KEY=VAL ...] [--url <url>] [--type stdio|http|sse] [--tool <slug>]`: register a server. Requires `--command` (stdio) **xor** `--url` (remote http/sse). `--args` is space-delimited; `--env` is repeatable `KEY=VALUE` pairs (both **are** supported). Writes `~/.agents/mcp/<name>.json` **and** injects into every MCP-capable installed tool, or just `--tool` if given.
-- `agentspec mcp remove <name>`: remove everywhere, from every tool config and the canonical store file.
-- `agentspec mcp list`: show the canonical store **and** each tool's registered servers.
-- `agentspec mcp link <name> [--tool <slug>] [--all-tools]`: inject a stored server into tool config(s).
-- `agentspec mcp unlink <name> [--tool <slug>]`: remove a server from tool config(s), keeping the canonical store.
-- `agentspec mcp sync`: link every canonical server into all MCP-capable installed tools.
-- `agentspec sync`: adopts servers from each tool's own config into the canonical store (originals untouched; an existing store entry wins), then links every stored server into all MCP-capable tools. Project `.mcp.json` files are not adopted.
+- `anycontext mcp add <name> [--command <cmd>] [--args "a b"] [--env KEY=VAL ...] [--url <url>] [--type stdio|http|sse] [--tool <slug>]`: register a server. Requires `--command` (stdio) **xor** `--url` (remote http/sse). `--args` is space-delimited; `--env` is repeatable `KEY=VALUE` pairs (both **are** supported). Writes `~/.agents/mcp/<name>.json` **and** injects into every MCP-capable installed tool, or just `--tool` if given.
+- `anycontext mcp remove <name>`: remove everywhere, from every tool config and the canonical store file.
+- `anycontext mcp list`: show the canonical store **and** each tool's registered servers.
+- `anycontext mcp link <name> [--tool <slug>] [--all-tools]`: inject a stored server into tool config(s).
+- `anycontext mcp unlink <name> [--tool <slug>]`: remove a server from tool config(s), keeping the canonical store.
+- `anycontext mcp sync`: link every canonical server into all MCP-capable installed tools.
+- `anycontext sync`: adopts servers from each tool's own config into the canonical store (originals untouched; an existing store entry wins), then links every stored server into all MCP-capable tools. Project `.mcp.json` files are not adopted.
 
 ---
 
@@ -593,13 +593,13 @@ Claude Code renders all six rule kinds; Gemini CLI renders only `shell` / `file_
 
 ### Commands
 
-- `agentspec permissions init [--force]`: scaffold `~/.agents/permissions.yml` with example rules.
-- `agentspec permissions sync [--tool <slug>] [--dry-run]`: translate the profile into Claude's `permissions.allow` (`~/.claude/settings.json`) and Gemini's `tools.allowed` (`~/.gemini/settings.json`). `--dry-run` shows changes without writing.
-- `agentspec permissions show [--tool <slug>]`: display the profile and per-tool rendered allowlists.
+- `anycontext permissions init [--force]`: scaffold `~/.agents/permissions.yml` with example rules.
+- `anycontext permissions sync [--tool <slug>] [--dry-run]`: translate the profile into Claude's `permissions.allow` (`~/.claude/settings.json`) and Gemini's `tools.allowed` (`~/.gemini/settings.json`). `--dry-run` shows changes without writing.
+- `anycontext permissions show [--tool <slug>]`: display the profile and per-tool rendered allowlists.
 
 ### Sentinel-Key Merge
 
-Sync is non-destructive: pre-existing user entries are preserved. agentspec tracks the entries it manages via a parallel **sentinel key** in each settings file (`permissions.__agentspec_managed` for Claude, `tools.__agentspec_managed` for Gemini), so a sync only adds or removes agentspec-managed entries and never clobbers entries the user added by hand.
+Sync is non-destructive: pre-existing user entries are preserved. anycontext tracks the entries it manages via a parallel **sentinel key** in each settings file (`permissions.__anycontext_managed` for Claude, `tools.__anycontext_managed` for Gemini), so a sync only adds or removes anycontext-managed entries and never clobbers entries the user added by hand.
 
 ---
 
@@ -616,9 +616,9 @@ Portable lifecycle hook scripts.
 
 ### Commands
 
-- `agentspec hooks add <path>`: copy a hook script into the canonical store (`~/.agents/hooks/`).
-- `agentspec hooks list`: list the canonical store **and** each tool's hooks.
-- `agentspec hooks link <name> [--tool <slug>] [--all-tools]`: symlink a stored hook into a tool's hooks dir. Claude Code (`~/.claude/hooks/`) is the only tool with a hooks directory today; the design is extensible as other tools gain one.
+- `anycontext hooks add <path>`: copy a hook script into the canonical store (`~/.agents/hooks/`).
+- `anycontext hooks list`: list the canonical store **and** each tool's hooks.
+- `anycontext hooks link <name> [--tool <slug>] [--all-tools]`: symlink a stored hook into a tool's hooks dir. Claude Code (`~/.claude/hooks/`) is the only tool with a hooks directory today; the design is extensible as other tools gain one.
 
 ---
 
@@ -632,8 +632,8 @@ Inventory and export of installed Claude Code plugins.
 
 ### Commands
 
-- `agentspec plugins list`: inventory installed Claude Code plugins (each shown as `plugin@marketplace` with version, git SHA, and scope).
-- `agentspec plugins export [-o <file>]`: write a portable plugin manifest. Defaults to `~/.agents/plugins.yml` unless `-o`/`--output` overrides the path.
+- `anycontext plugins list`: inventory installed Claude Code plugins (each shown as `plugin@marketplace` with version, git SHA, and scope).
+- `anycontext plugins export [-o <file>]`: write a portable plugin manifest. Defaults to `~/.agents/plugins.yml` unless `-o`/`--output` overrides the path.
 
 ---
 

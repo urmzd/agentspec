@@ -61,6 +61,11 @@ packages:
     version_files:
       - Cargo.toml
     artifacts:
+      - release-assets/anycontext-x86_64-unknown-linux-musl
+      - release-assets/anycontext-aarch64-unknown-linux-musl
+      - release-assets/anycontext-x86_64-apple-darwin
+      - release-assets/anycontext-aarch64-apple-darwin
+      # Bridge for pre-rename self-updates. Drop after two releases.
       - release-assets/agentspec-x86_64-unknown-linux-musl
       - release-assets/agentspec-aarch64-unknown-linux-musl
       - release-assets/agentspec-x86_64-apple-darwin

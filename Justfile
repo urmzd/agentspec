@@ -7,7 +7,7 @@ build:
     cargo build
 
 install:
-    cargo install --path crates/agentspec --force
+    cargo install --path crates/anycontext --force
 
 run *ARGS:
     cargo run -- {{ARGS}}

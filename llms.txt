@@ -1,31 +1,31 @@
-# agentspec
+# anycontext
 
 > Universal agent skill and sub-agent manager: a Rust CLI + TUI that discovers, adopts, links, and verifies portable AI-agent resources (skills, agents, MCP servers, sessions, memories, instruction files, plans, permissions, hooks, plugins) across 11 AI coding tools, keeping a canonical store under `~/.agents/`.
 
 ## Docs
 
-- [README](https://github.com/urmzd/agentspec/blob/main/README.md): Installation, quick start, full command reference
-- [AGENTS.md](https://github.com/urmzd/agentspec/blob/main/AGENTS.md): Architecture layers, commands, and extension guide for AI agents
-- [Resource Conventions](https://github.com/urmzd/agentspec/blob/main/docs/reference/resources.md): File formats, locations, and discovery rules per resource kind
-- [ROADMAP](https://github.com/urmzd/agentspec/blob/main/docs/plans/roadmap.md): Shipped capabilities and future ideas
+- [README](https://github.com/urmzd/anycontext/blob/main/README.md): Installation, quick start, full command reference
+- [AGENTS.md](https://github.com/urmzd/anycontext/blob/main/AGENTS.md): Architecture layers, commands, and extension guide for AI agents
+- [Resource Conventions](https://github.com/urmzd/anycontext/blob/main/docs/reference/resources.md): File formats, locations, and discovery rules per resource kind
+- [ROADMAP](https://github.com/urmzd/anycontext/blob/main/docs/plans/roadmap.md): Shipped capabilities and future ideas
 
 ## Key Files
 
-- [cli.rs](https://github.com/urmzd/agentspec/blob/main/crates/agentspec/src/cli.rs): clap definitions for the full CLI surface
-- [ir.rs](https://github.com/urmzd/agentspec/blob/main/crates/agentspec/src/ir.rs): Canonical Resource IR all vendor adapters target
-- [tools/mod.rs](https://github.com/urmzd/agentspec/blob/main/crates/agentspec/src/tools/mod.rs): CodingTool trait, McpDialect, and the 11 supported tools
-- [mcp/dialect.rs](https://github.com/urmzd/agentspec/blob/main/crates/agentspec/src/mcp/dialect.rs): Translation between the canonical MCP shape and each tool's native format
-- [session/search.rs](https://github.com/urmzd/agentspec/blob/main/crates/agentspec/src/session/search.rs): Structured search across every AI coding session on the machine
-- [adapters/mod.rs](https://github.com/urmzd/agentspec/blob/main/crates/agentspec/src/adapters/mod.rs): Adapter trait for vendor formats
-- [Justfile](https://github.com/urmzd/agentspec/blob/main/Justfile): Build, lint, and test commands
+- [cli.rs](https://github.com/urmzd/anycontext/blob/main/crates/anycontext/src/cli.rs): clap definitions for the full CLI surface
+- [ir.rs](https://github.com/urmzd/anycontext/blob/main/crates/anycontext/src/ir.rs): Canonical Resource IR all vendor adapters target
+- [tools/mod.rs](https://github.com/urmzd/anycontext/blob/main/crates/anycontext/src/tools/mod.rs): CodingTool trait, McpDialect, and the 11 supported tools
+- [mcp/dialect.rs](https://github.com/urmzd/anycontext/blob/main/crates/anycontext/src/mcp/dialect.rs): Translation between the canonical MCP shape and each tool's native format
+- [session/search.rs](https://github.com/urmzd/anycontext/blob/main/crates/anycontext/src/session/search.rs): Structured search across every AI coding session on the machine
+- [adapters/mod.rs](https://github.com/urmzd/anycontext/blob/main/crates/anycontext/src/adapters/mod.rs): Adapter trait for vendor formats
+- [Justfile](https://github.com/urmzd/anycontext/blob/main/Justfile): Build, lint, and test commands
 
 ## Skills
 
-- [agentspec-usage](https://github.com/urmzd/agentspec/blob/main/crates/agentspec/skills/agentspec-usage/SKILL.md): When and how to drive the CLI; installed everywhere by `agentspec bootstrap`
-- [resource-conventions](https://github.com/urmzd/agentspec/blob/main/crates/agentspec/skills/resource-conventions/SKILL.md): Where each resource kind lives and how it is discovered
+- [anycontext](https://github.com/urmzd/anycontext/blob/main/crates/anycontext/skills/anycontext/SKILL.md): When and how to drive the CLI; installed everywhere by `anycontext bootstrap`
+- [resource-conventions](https://github.com/urmzd/anycontext/blob/main/crates/anycontext/skills/resource-conventions/SKILL.md): Where each resource kind lives and how it is discovered
 
 ## Optional
 
-- [CHANGELOG](https://github.com/urmzd/agentspec/blob/main/CHANGELOG.md): Release history
-- [LICENSE](https://github.com/urmzd/agentspec/blob/main/LICENSE): Apache-2.0
-- [SECURITY](https://github.com/urmzd/agentspec/blob/main/SECURITY.md): Vulnerability reporting
+- [CHANGELOG](https://github.com/urmzd/anycontext/blob/main/CHANGELOG.md): Release history
+- [LICENSE](https://github.com/urmzd/anycontext/blob/main/LICENSE): Apache-2.0
+- [SECURITY](https://github.com/urmzd/anycontext/blob/main/SECURITY.md): Vulnerability reporting

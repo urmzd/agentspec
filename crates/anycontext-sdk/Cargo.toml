@@ -1,0 +1,19 @@
+[package]
+name = "anycontext-sdk"
+version = "0.18.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Rust SDK for bootstrapping AI-powered CLI tools — config, CLI scaffolding"
+keywords = ["ai", "sdk", "cli", "anycontext"]
+categories = ["development-tools"]
+
+[dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+clap_complete = { workspace = true }
+dirs = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml_ng = { workspace = true }
+toml = { workspace = true }

@@ -1,0 +1,43 @@
+[package]
+name = "anycontext"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Universal agent skill and sub-agent manager with TUI"
+
+[[bin]]
+name = "anycontext"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml_ng = { workspace = true }
+ratatui = { workspace = true }
+crossterm = { workspace = true }
+color-eyre = { workspace = true }
+thiserror = { workspace = true }
+dirs = { workspace = true }
+sha2 = { workspace = true }
+zstd = { workspace = true }
+hex = { workspace = true }
+chrono = { workspace = true }
+walkdir = { workspace = true }
+console = { workspace = true }
+tempfile = { workspace = true }
+pathdiff = { workspace = true }
+skim = { workspace = true }
+fuzzy-matcher = { workspace = true }
+ureq = { workspace = true }
+rusqlite = { workspace = true }
+toml_edit = { workspace = true }
+regex = { workspace = true }
+rayon = { workspace = true }
+
+[dev-dependencies]
+assert_cmd = { workspace = true }
+insta = { workspace = true }
+proptest = { workspace = true }
