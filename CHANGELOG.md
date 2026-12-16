@@ -1,5 +1,20 @@
 # Changelog
 
+<!-- sr:release 0.20.0 -->
+## 0.20.0 (2026-12-16)
+
+### Features
+
+- **usage**: add usage command for cost, effort and call statistics (#44) ([92b2f43](https://github.com/urmzd/anycontext/commit/92b2f43a3e0c5917f25d7a5830eadc1bc747a256))
+
+### Misc
+
+- **cargo**: add crates.io keywords and categories for search (#43) ([66dc818](https://github.com/urmzd/anycontext/commit/66dc8180e688810ca02dffc362bda7489522d0fd))
+- lead the showcase and crate descriptions with the anycontext tagline (#42) ([5302684](https://github.com/urmzd/anycontext/commit/5302684bfafe0fd70c8128399c645fa618eba75c))
+
+[Full Changelog](https://github.com/urmzd/anycontext/compare/v0.19.0...v0.20.0)
+
+
 <!-- sr:release 0.19.0 -->
 ## 0.19.0 (2026-12-16)
 
