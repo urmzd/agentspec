@@ -1,3 +1,4 @@
+pub use super::lineage::{Delegation, Lineage};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -6,6 +7,8 @@ use std::collections::HashMap;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionIR {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Lineage::empty")]
+    pub lineage: Lineage,
     /// Open-ended tool slug (e.g. "claude-code", "codex", "gemini-cli").
     pub tool_slug: String,
     pub cwd: Option<String>,
@@ -16,6 +19,8 @@ pub struct SessionIR {
     pub project: Option<String>,
     pub branch: Option<String>,
     pub messages: Vec<MessageIR>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub delegations: Vec<Delegation>,
     pub files_touched: Vec<String>,
     pub tools_used: Vec<String>,
     pub model: Option<String>,
@@ -46,6 +51,8 @@ impl SessionIR {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionMetaIR {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Lineage::empty")]
+    pub lineage: Lineage,
     pub tool_slug: String,
     pub cwd: Option<String>,
     pub started_at: Option<DateTime<Utc>>,

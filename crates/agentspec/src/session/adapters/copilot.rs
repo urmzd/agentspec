@@ -198,6 +198,7 @@ fn quick_parse_meta(session_dir: &Path) -> Result<SessionMetaIR> {
     }
 
     Ok(SessionMetaIR {
+        lineage: Default::default(),
         id: session_id,
         tool_slug: "github-copilot".to_string(),
         cwd,
@@ -271,6 +272,27 @@ pub(crate) fn parse_session(session_dir: &Path) -> Result<SessionIR> {
                     });
                 }
             }
+            "tool.execution_complete" => {
+                let data = &v["data"];
+                let result = data
+                    .get("result")
+                    .filter(|r| !r.is_null())
+                    .unwrap_or(&data["error"]);
+                let content = result["content"]
+                    .as_str()
+                    .or_else(|| result.as_str())
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| result.to_string());
+                messages.push(MessageIR {
+                    role: RoleIR::Tool,
+                    timestamp,
+                    content: vec![ContentBlockIR::ToolResult {
+                        content,
+                        tool_use_id: data["toolCallId"].as_str().map(str::to_owned),
+                        is_error: data["success"] == false,
+                    }],
+                });
+            }
             "assistant.message" => {
                 let data = &v["data"];
                 let mut blocks = Vec::new();
@@ -288,19 +310,27 @@ pub(crate) fn parse_session(session_dir: &Path) -> Result<SessionIR> {
                         let name = req
                             .get("function")
                             .and_then(|f| f.get("name"))
+                            .or_else(|| req.get("name"))
                             .and_then(|n| n.as_str())
                             .unwrap_or("unknown")
                             .to_string();
-                        let input = req
-                            .get("function")
-                            .and_then(|f| f.get("arguments"))
-                            .and_then(|a| a.as_str())
-                            .unwrap_or("")
-                            .to_string();
+                        let input = req["function"]
+                            .get("arguments")
+                            .or_else(|| req.get("arguments"))
+                            .map(|v| {
+                                v.as_str()
+                                    .map(str::to_owned)
+                                    .unwrap_or_else(|| v.to_string())
+                            })
+                            .unwrap_or_default();
                         blocks.push(ContentBlockIR::ToolUse {
                             name,
                             input,
-                            id: req.get("id").and_then(|i| i.as_str()).map(String::from),
+                            id: req
+                                .get("toolCallId")
+                                .or_else(|| req.get("id"))
+                                .and_then(|i| i.as_str())
+                                .map(String::from),
                         });
                     }
                 }
@@ -318,6 +348,8 @@ pub(crate) fn parse_session(session_dir: &Path) -> Result<SessionIR> {
     }
 
     let mut session = SessionIR {
+        lineage: Default::default(),
+        delegations: Vec::new(),
         id: session_id,
         tool_slug: "github-copilot".to_string(),
         cwd,

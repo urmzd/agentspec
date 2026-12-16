@@ -431,17 +431,32 @@ Run `agentspec session archive [source]` to save the sessions that the selected 
 Omit the source to include Claude Code, Codex, GitHub Copilot, and Gemini CLI.
 Codex reads both `.jsonl` and `.jsonl.zst` from its sessions and archived_sessions directories.
 
-Each snapshot lives under `~/.agents/sessions/archive/v1/<source>/<key>/`.
+New snapshots live under `~/.agents/sessions/archive/v2/<source>/<key>/`.
 
 - `raw.json.zst` or `raw.jsonl.zst` preserves the original transcript, including fields the adapter skips.
 - `session.json.zst` holds the normalized SessionIR used for search, export, and import.
 - `meta.json` holds listing metadata so filters can skip unrelated transcripts.
+- `source-key` identifies the original transcript across archive versions.
 
-The key hashes the source path and file bytes. Repeating the command skips unchanged snapshots.
+The key hashes the source path, file bytes and available lineage. Repeating the command skips unchanged snapshots.
 Editing or moving a source creates another snapshot. Different files can have the same session ID.
 Search counts snapshots, including previous versions. It skips unreadable metadata with a warning.
-Snapshots do not reconstruct parent and child sessions. Claude Code discovery skips nested subagent files.
-Codex preserves subagent events in the original trace when the source records them.
+Run `agentspec session archive` again to capture lineage from available sources.
+Search prefers v2 for the same source snapshot. Older v1 keys still work for export.
+Sessions available only in v1 retain their original metadata.
+
+### Subagent traces
+
+List and search JSON include `lineage.parent` and `lineage.children` when available.
+Match IDs within each source. Claude Code discovery includes nested agent transcripts and reads their metadata files.
+Codex reads parent thread IDs and agent paths. A fork alone does not establish parentage.
+Automatic latest-session selection skips known subagents. Pass a child ID to select it directly.
+
+Normalized JSON includes `delegations` for recognized Claude Code and Codex agent calls.
+A result timestamp records the tool response. A spawn response does not imply that the child finished.
+Missing call IDs or ambiguous agent paths can leave a delegation unlinked.
+All four adapters preserve available tool call IDs in `id` and result references in `tool_use_id`.
+
 The archive contains private prompts and tool output. Compression provides no encryption.
 Keep it out of version control. Removing a source does not remove the archive.
 

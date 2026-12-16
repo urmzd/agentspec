@@ -107,6 +107,7 @@ fn quick_parse_meta(path: &Path, project_name: &str) -> Result<SessionMetaIR> {
     let cwd = lookup_cwd(project_name);
 
     Ok(SessionMetaIR {
+        lineage: Default::default(),
         id: session_id,
         tool_slug: "gemini-cli".to_string(),
         cwd,
@@ -189,6 +190,36 @@ pub(crate) fn parse_session(path: &Path, project_name: &str) -> Result<SessionIR
                             });
                         }
                     }
+                    for call in msg["toolCalls"].as_array().into_iter().flatten() {
+                        let Some(name) = call["name"].as_str() else {
+                            continue;
+                        };
+                        let id = call["id"].as_str().map(str::to_owned);
+                        let timestamp = call["timestamp"]
+                            .as_str()
+                            .and_then(|s| s.parse().ok())
+                            .or(timestamp);
+                        messages.push(MessageIR {
+                            role: RoleIR::Assistant,
+                            timestamp,
+                            content: vec![ContentBlockIR::ToolUse {
+                                name: name.into(),
+                                input: call["args"].to_string(),
+                                id: id.clone(),
+                            }],
+                        });
+                        if let Some(result) = call.get("result").filter(|v| !v.is_null()) {
+                            messages.push(MessageIR {
+                                role: RoleIR::Tool,
+                                timestamp,
+                                content: vec![ContentBlockIR::ToolResult {
+                                    content: result.to_string(),
+                                    tool_use_id: id,
+                                    is_error: call["status"] == "error",
+                                }],
+                            });
+                        }
+                    }
                 }
                 // Skip "info" and other types
                 _ => {}
@@ -197,6 +228,8 @@ pub(crate) fn parse_session(path: &Path, project_name: &str) -> Result<SessionIR
     }
 
     let mut session = SessionIR {
+        lineage: Default::default(),
+        delegations: Vec::new(),
         id: session_id,
         tool_slug: "gemini-cli".to_string(),
         cwd,

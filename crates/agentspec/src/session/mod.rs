@@ -5,6 +5,7 @@ pub mod archive;
 pub mod discover;
 pub mod find;
 pub mod ir;
+pub mod lineage;
 pub mod render;
 pub mod route;
 pub mod search;

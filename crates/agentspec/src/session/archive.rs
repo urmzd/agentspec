@@ -29,7 +29,7 @@ pub fn read_json(path: &Path) -> Result<SessionIR> {
 }
 
 fn root() -> PathBuf {
-    config::shared_sessions_dir().join("archive/v1")
+    config::shared_sessions_dir().join("archive/v2")
 }
 
 #[derive(serde::Serialize)]
@@ -98,6 +98,12 @@ pub fn snapshot(tool: &dyn SessionAdapter, meta: &SessionMetaIR) -> Result<(Path
         }
         hash.update(&buf[..n]);
     }
+    let original_key = hex::encode(hash.clone().finalize());
+    // A new child or corrected sidecar changes the normalized snapshot even
+    // when the vendor has not appended anything to the parent transcript.
+    if !meta.lineage.empty() {
+        hash.update(serde_json::to_vec(&meta.lineage)?);
+    }
     let dest = base.join(hex::encode(hash.finalize()));
     let json = dest.join("session.json.zst");
     let raw = if tool.tool_slug() == "gemini-cli" {
@@ -131,6 +137,7 @@ pub fn snapshot(tool: &dyn SessionAdapter, meta: &SessionMetaIR) -> Result<(Path
     }
     write_json(&tmp.path().join("session.json.zst"), &session)?;
     serde_json::to_writer(fs::File::create(tmp.path().join("meta.json"))?, meta)?;
+    fs::write(tmp.path().join("source-key"), original_key)?;
     fs::rename(tmp.path(), dest)?;
     Ok((json, true))
 }
@@ -141,45 +148,68 @@ pub fn load(slug: &str, key: &str) -> Result<SessionIR> {
             "expected a snapshot key from search --archived".into(),
         ));
     }
-    read_json(&root().join(slug).join(key).join("session.json.zst"))
+    let current = root().join(slug).join(key).join("session.json.zst");
+    if current.exists() {
+        return read_json(&current);
+    }
+    read_json(
+        &config::shared_sessions_dir()
+            .join("archive/v1")
+            .join(slug)
+            .join(key)
+            .join("session.json.zst"),
+    )
 }
 
 pub fn list() -> Result<Vec<SessionMetaIR>> {
     let mut rows = Vec::new();
     for tool in adapters::all_session_adapters() {
-        let dir = root().join(tool.tool_slug());
-        if !dir.exists() {
-            continue;
-        }
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
-            if !entry.file_type()?.is_dir() || entry.file_name().to_string_lossy().starts_with('.')
-            {
+        let mut upgraded = std::collections::HashSet::new();
+        for (legacy, base) in [
+            (false, root()),
+            (true, config::shared_sessions_dir().join("archive/v1")),
+        ] {
+            let dir = base.join(tool.tool_slug());
+            if !dir.exists() {
                 continue;
             }
-            if entry.file_name().len() != 64
-                || !entry
-                    .file_name()
-                    .as_encoded_bytes()
-                    .iter()
-                    .all(u8::is_ascii_hexdigit)
-            {
-                continue;
-            }
-            let path = entry.path().join("meta.json");
-            let mut meta: SessionMetaIR = match fs::read(&path)
-                .map_err(AppError::from)
-                .and_then(|bytes| Ok(serde_json::from_slice(&bytes)?))
-            {
-                Ok(meta) => meta,
-                Err(err) => {
-                    eprintln!("Skipping {}: {err}", path.display());
+            for entry in fs::read_dir(dir)? {
+                let entry = entry?;
+                if !entry.file_type()?.is_dir()
+                    || entry.file_name().to_string_lossy().starts_with('.')
+                {
                     continue;
                 }
-            };
-            meta.tool_slug = tool.tool_slug().into();
-            meta.source_path = Some(entry.path().join("session.json.zst"));
-            rows.push(meta);
+                if entry.file_name().len() != 64
+                    || !entry
+                        .file_name()
+                        .as_encoded_bytes()
+                        .iter()
+                        .all(u8::is_ascii_hexdigit)
+                {
+                    continue;
+                }
+                if legacy && upgraded.contains(entry.file_name().to_string_lossy().as_ref()) {
+                    continue;
+                }
+                let path = entry.path().join("meta.json");
+                let mut meta: SessionMetaIR = match fs::read(&path)
+                    .map_err(AppError::from)
+                    .and_then(|bytes| Ok(serde_json::from_slice(&bytes)?))
+                {
+                    Ok(meta) => meta,
+                    Err(err) => {
+                        eprintln!("Skipping {}: {err}", path.display());
+                        continue;
+                    }
+                };
+                meta.tool_slug = tool.tool_slug().into();
+                meta.source_path = Some(entry.path().join("session.json.zst"));
+                if !legacy && let Ok(key) = fs::read_to_string(entry.path().join("source-key")) {
+                    upgraded.insert(key);
+                }
+                rows.push(meta);
+            }
         }
     }
     rows.sort_by_key(|m| std::cmp::Reverse(m.started_at));

@@ -2729,3 +2729,96 @@ fn guidance_discovery_syncs_all_three_guides() {
         );
     }
 }
+
+#[test]
+fn archive_links_nested_agents_and_preserves_legacy_keys() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    let run = |args: &[&str]| {
+        let out = agentspec(root)
+            .args(["--format", "json", "session"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        stdout_json(&out.stdout)
+    };
+    let codex = root.join(".codex/sessions");
+    fs::create_dir_all(&codex).unwrap();
+    fs::write(codex.join("main.jsonl"),r#"{"type":"session_meta","payload":{"id":"main","timestamp":"2026-01-01T00:00:00Z"}}
+{"type":"response_item","payload":{"type":"function_call","name":"spawn_agent","arguments":"{}","call_id":"spawn"}}
+{"type":"response_item","timestamp":"2026-01-01T00:01:00Z","payload":{"type":"function_call_output","call_id":"spawn","output":"{\"task_name\":\"/root/check\"}"}}"#).unwrap();
+    assert_eq!(run(&["archive"])["stored"], 1);
+    let base = root.join(".agents/sessions/archive");
+    fs::rename(base.join("v2"), base.join("v1")).unwrap();
+    let legacy = fs::read_dir(base.join("v1/codex"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .file_name();
+    let child=br#"{"type":"session_meta","payload":{"id":"check","timestamp":"2026-01-02T00:00:00Z","source":{"subagent":{"thread_spawn":{"agent_path":"/root/check","parent_thread_id":"main"}}}}}
+{"type":"session_meta","payload":{"id":"main"}}
+{"type":"response_item","payload":{"type":"function_call","name":"spawn_agent","call_id":"inherited"}}
+{"type":"response_item","payload":{"type":"agent_message","recipient":"/root/check","author":"/root","content":[]}}"#;
+    fs::write(
+        codex.join("check.jsonl.zst"),
+        zstd::encode_all(&child[..], 1).unwrap(),
+    )
+    .unwrap();
+    fs::write(codex.join("guardian.jsonl"),r#"{"type":"session_meta","payload":{"id":"guardian","parent_thread_id":"check","source":{"subagent":{"other":"guardian"}}}}"#).unwrap();
+    let project = root.join(".claude/projects/test");
+    let agents = project.join("root/subagents");
+    fs::create_dir_all(agents.join("workflow")).unwrap();
+    fs::write(project.join("root.jsonl"),r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"delegate","name":"Agent","input":{}}]}}
+{"type":"user","timestamp":"2026-01-01T00:03:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"delegate","content":"done","is_error":true}]}}"#).unwrap();
+    fs::write(agents.join("agent-a.jsonl"), "{}").unwrap();
+    fs::write(
+        agents.join("agent-a.meta.json"),
+        r#"{"toolUseId":"delegate","agentType":"reviewer"}"#,
+    )
+    .unwrap();
+    fs::write(agents.join("workflow/agent-b.jsonl"), "{}").unwrap();
+    fs::write(
+        agents.join("workflow/agent-b.meta.json"),
+        r#"{"parentAgentId":"a","spawnDepth":2}"#,
+    )
+    .unwrap();
+    assert_eq!(run(&["export", "codex", "--last"])["id"], "main");
+    assert_eq!(run(&["archive"])["stored"], 6);
+    assert_eq!(run(&["archive"])["unchanged"], 6);
+    assert_eq!(
+        run(&["export", "codex", legacy.to_str().unwrap(), "--archived"])["id"],
+        "main"
+    );
+    let hits = run(&["search", "--archived"]);
+    assert_eq!(hits["matched"], 6);
+    let hit = |id: &str| {
+        hits["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|h| h["id"] == id)
+            .unwrap()
+    };
+    let session = |id: &str| -> serde_json::Value {
+        let file = fs::File::open(hit(id)["archive"].as_str().unwrap()).unwrap();
+        serde_json::from_reader(zstd::Decoder::new(file).unwrap()).unwrap()
+    };
+    assert_eq!(hit("agent-b")["lineage"]["parent"], "agent-a");
+    assert_eq!(hit("guardian")["lineage"]["parent"], "check");
+    assert_eq!(session("check")["id"], "check");
+    assert!(session("check")["delegations"].is_null());
+    assert_eq!(session("main")["delegations"][0]["child"], "check");
+    assert_eq!(
+        session("main")["delegations"][0]["result_at"],
+        "2026-01-01T00:01:00Z"
+    );
+    assert_eq!(session("root")["delegations"][0]["child"], "agent-a");
+    assert_eq!(session("root")["delegations"][0]["is_error"], true);
+    assert_eq!(session("root")["messages"][1]["role"], "tool");
+}

@@ -300,6 +300,8 @@ mod tests {
     #[test]
     fn brief_context_excludes_tools_and_system_messages() {
         let session = ir::SessionIR {
+            lineage: Default::default(),
+            delegations: Vec::new(),
             id: "s1".into(),
             tool_slug: "codex".into(),
             cwd: Some("/repo".into()),

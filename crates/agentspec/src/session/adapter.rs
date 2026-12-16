@@ -37,9 +37,12 @@ pub trait SessionAdapter: Send + Sync {
     /// Load the most recent session. Default: first from list_sessions().
     fn latest_session(&self) -> Result<SessionIR> {
         let sessions = self.list_sessions()?;
-        let latest = sessions.first().ok_or_else(|| {
-            crate::error::AppError::Other(format!("No {} sessions found", self.tool_name()))
-        })?;
-        self.load_session(&latest.id)
+        let latest = sessions
+            .iter()
+            .find(|m| !m.lineage.is_child())
+            .ok_or_else(|| {
+                crate::error::AppError::Other(format!("No {} sessions found", self.tool_name()))
+            })?;
+        self.load_from_meta(latest)
     }
 }
