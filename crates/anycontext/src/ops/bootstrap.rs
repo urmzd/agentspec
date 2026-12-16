@@ -32,23 +32,38 @@ fn is_bundled(source: &str) -> bool {
 }
 
 /// Drop a retired bundled skill from every tool, the store and the config.
-/// A same-named skill the user owns is left alone.
-fn retire_bundled_skills(cfg: &mut Config) -> Result<()> {
+/// A same-named skill the user owns is left alone. A bundled copy the user
+/// edited is moved to the config backups folder instead of being deleted.
+pub fn retire_bundled_skills(cfg: &mut Config) -> Result<Vec<String>> {
+    let mut notes = Vec::new();
     for name in RETIRED_BUNDLED_SKILLS {
-        let bundled = cfg
+        let Some(tracked) = cfg
             .find(name, TrackedKind::Skill)
-            .is_some_and(|r| is_bundled(&r.source));
-        if !bundled {
+            .filter(|r| is_bundled(&r.source))
+        else {
             continue;
-        }
+        };
+        let tracked_hash = tracked.hash.clone();
+        let dir = config::shared_skills_dir().join(name);
+        let edited = dir.exists()
+            && hash_resource(TrackedKind::Skill, &dir).is_ok_and(|h| h != tracked_hash);
         let _ = link::unlink_from_all(cfg, ResourceKind::Skill, name);
         cfg.remove(name, TrackedKind::Skill);
-        let dir = config::shared_skills_dir().join(name);
-        if dir.exists() {
+        if edited {
+            let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
+            let backup = config::config_dir().join("backups").join(stamp).join(name);
+            std::fs::create_dir_all(backup.parent().unwrap())?;
+            std::fs::rename(&dir, &backup)?;
+            notes.push(format!(
+                "retired {name}; your edits are saved in {}",
+                backup.display()
+            ));
+        } else if dir.exists() {
             std::fs::remove_dir_all(&dir)?;
+            notes.push(format!("retired {name}"));
         }
     }
-    Ok(())
+    Ok(notes)
 }
 
 /// Skills compiled into the binary, as (name, SKILL.md contents).
@@ -103,7 +118,9 @@ pub fn bootstrap(
 ) -> Result<()> {
     let slugs = target_slugs(requested_tools);
     let mut outcomes = Vec::new();
-    retire_bundled_skills(cfg)?;
+    for note in retire_bundled_skills(cfg)? {
+        eprintln!("  {} {note}", style("✓").green());
+    }
 
     for (name, contents) in BUNDLED_SKILLS {
         let dir = config::shared_skills_dir().join(name);

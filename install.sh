@@ -73,7 +73,11 @@ main() {
     mkdir -p "$install_dir"
 
     echo "Downloading anycontext $tag for $target..."
-    gh_curl "$url" -o "$install_dir/anycontext"
+    if ! gh_curl "$url" -o "$install_dir/anycontext"; then
+        # Tags from before the rename only carry agentspec-<target>.
+        legacy="https://github.com/$REPO/releases/download/${tag}/agentspec-${target}"
+        gh_curl "$legacy" -o "$install_dir/anycontext" || err "Failed to download $url"
+    fi
 
     if [ -n "${ANYCONTEXT_SHA256:-}" ]; then
         if command -v sha256sum >/dev/null 2>&1; then
@@ -93,6 +97,13 @@ main() {
     chmod +x "$install_dir/anycontext"
 
     echo "Installed anycontext to $install_dir/anycontext"
+
+    # A pre-rename agentspec binary here would keep its own, separate config.
+    # Point the old name at anycontext so scripts that still call it share one.
+    if [ -e "$install_dir/agentspec" ] || [ -L "$install_dir/agentspec" ]; then
+        ln -sf anycontext "$install_dir/agentspec"
+        echo "Linked $install_dir/agentspec to anycontext"
+    fi
 
     case ":$PATH:" in
         *":$install_dir:"*) ;;

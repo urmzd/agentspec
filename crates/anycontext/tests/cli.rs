@@ -1650,18 +1650,15 @@ fn config_base(home: &Path) -> std::path::PathBuf {
     }
 }
 
-#[test]
-fn bootstrap_migrates_state_from_before_the_rename() {
-    let tmp = tempfile::tempdir().unwrap();
-    let home = tmp.path();
+/// Install with the current binary, then rewrite the result so it looks like
+/// an agentspec install: the old config folder, owner tag and skill name.
+/// Returns the old and new config folders.
+fn make_pre_rename_install(home: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
     fs::create_dir_all(home.join(".claude")).unwrap();
     anycontext(home)
         .args(["--format", "json", "bootstrap"])
         .assert()
         .success();
-
-    // Rewrite the fresh install so it looks like an agentspec install: the
-    // old config folder, owner tag and bundled skill name.
     let (old_cfg, new_cfg) = (
         config_base(home).join("agentspec"),
         config_base(home).join("anycontext"),
@@ -1681,6 +1678,14 @@ fn bootstrap_migrates_state_from_before_the_rename() {
         )
         .unwrap();
     }
+    (old_cfg, new_cfg)
+}
+
+#[test]
+fn bootstrap_migrates_state_from_before_the_rename() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path();
+    let (old_cfg, new_cfg) = make_pre_rename_install(home);
 
     let out = anycontext(home)
         .args(["--format", "json", "bootstrap"])
@@ -1698,6 +1703,29 @@ fn bootstrap_migrates_state_from_before_the_rename() {
         assert!(!home.join(dir).join("agentspec-usage").exists(), "{dir}");
         assert!(home.join(dir).join("anycontext/SKILL.md").exists(), "{dir}");
     }
+}
+
+#[test]
+fn sync_retires_an_edited_pre_rename_skill_into_backups() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path();
+    let (_, new_cfg) = make_pre_rename_install(home);
+    let skill = home.join(".agents/skills/agentspec-usage/SKILL.md");
+    let edited = format!("{}\nmy notes\n", fs::read_to_string(&skill).unwrap());
+    fs::write(&skill, &edited).unwrap();
+
+    anycontext(home)
+        .args(["--format", "json", "sync", "--fast"])
+        .assert()
+        .success();
+    assert!(!home.join(".agents/skills/agentspec-usage").exists());
+    let saved: Vec<_> = fs::read_dir(new_cfg.join("backups"))
+        .unwrap()
+        .map(|e| e.unwrap().path().join("agentspec-usage/SKILL.md"))
+        .filter(|p| p.exists())
+        .collect();
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    assert_eq!(fs::read_to_string(&saved[0]).unwrap(), edited);
 }
 
 #[test]

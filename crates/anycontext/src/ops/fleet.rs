@@ -1211,7 +1211,9 @@ fn store_kill(fleet: &str, json: bool) -> Result<()> {
 // ---------------------------------------------------------------------------
 
 fn helper_path() -> Result<PathBuf> {
-    if let Ok(path) = std::env::var("ANYCONTEXT_FLEET_SH") {
+    if let Ok(path) =
+        std::env::var("ANYCONTEXT_FLEET_SH").or_else(|_| std::env::var("AGENTSPEC_FLEET_SH"))
+    {
         let p = PathBuf::from(path);
         if p.is_file() {
             return Ok(p);

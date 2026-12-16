@@ -16,6 +16,14 @@ pub fn sync(
     json: bool,
     extra_paths: &[PathBuf],
 ) -> Result<()> {
+    // 0. Retire bundled skills an earlier release installed under another
+    //    name, so upgrades that never run `bootstrap` drop them too.
+    for note in crate::ops::bootstrap::retire_bundled_skills(cfg)? {
+        if !json {
+            println!("  {} {note}", style("✓").green());
+        }
+    }
+
     // 1. Discover
     if !json {
         println!("  {} Scanning for resources...", style("→").cyan());
