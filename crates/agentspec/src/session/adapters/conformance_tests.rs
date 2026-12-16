@@ -159,3 +159,26 @@ fn gemini_malformed_json_is_an_error() {
     );
     assert!(result.is_err());
 }
+
+#[test]
+fn copilot_and_gemini_keep_tool_result_ids() {
+    use crate::session::ir::ContentBlockIR;
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    fs::write(dir.join("events.jsonl"),r#"{"type":"assistant.message","data":{"toolRequests":[{"toolCallId":"a","name":"read","arguments":{"path":"x"}}]}}
+{"type":"tool.execution_complete","data":{"toolCallId":"a","success":false,"error":{"message":"failed"}}}"#).unwrap();
+    let gemini = dir.join("session-test.json");
+    fs::write(&gemini,r#"{"sessionId":"test","messages":[{"type":"gemini","toolCalls":[{"name":"read","id":"a","args":{"path":"x"},"result":[],"status":"error"}]}]}"#).unwrap();
+    for session in [
+        copilot::parse_session(dir).unwrap(),
+        gemini::parse_session(&gemini, "agentspec-fixture-project").unwrap(),
+    ] {
+        assert!(
+            matches!(&session.messages[0].content[0],ContentBlockIR::ToolUse{name,id:Some(id),input} if name=="read" && id=="a" && input.contains("path"))
+        );
+        assert_eq!(session.messages[1].role, RoleIR::Tool);
+        assert!(
+            matches!(&session.messages[1].content[0],ContentBlockIR::ToolResult{tool_use_id:Some(id),is_error:true,..} if id=="a")
+        );
+    }
+}

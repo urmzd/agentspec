@@ -164,6 +164,8 @@ mod tests {
 
     fn base_session() -> SessionIR {
         SessionIR {
+            lineage: Default::default(),
+            delegations: Vec::new(),
             id: "s1".into(),
             tool_slug: "github-copilot".into(),
             cwd: Some("/repo".into()),

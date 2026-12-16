@@ -57,6 +57,17 @@ pub(crate) fn parse_session_file(path: &std::path::Path) -> Result<SessionIR> {
         match msg_type {
             "user" => {
                 let content_val = &v["message"]["content"];
+                let results: Vec<_> = parse_assistant_content(content_val)
+                    .into_iter()
+                    .filter(|b| matches!(b, ContentBlockIR::ToolResult { .. }))
+                    .collect();
+                if !results.is_empty() {
+                    messages.push(MessageIR {
+                        role: RoleIR::Tool,
+                        content: results,
+                        timestamp,
+                    });
+                }
                 let text = extract_text_content(content_val);
                 if !text.is_empty() {
                     if v.get("isMeta").and_then(|m| m.as_bool()).unwrap_or(false) {
@@ -120,6 +131,8 @@ pub(crate) fn parse_session_file(path: &std::path::Path) -> Result<SessionIR> {
         .to_string();
 
     let mut session = SessionIR {
+        lineage: Default::default(),
+        delegations: Vec::new(),
         id,
         tool_slug: "claude-code".to_string(),
         cwd,
@@ -273,6 +286,7 @@ fn quick_parse_meta(path: &std::path::Path) -> Result<SessionMetaIR> {
     }
 
     Ok(SessionMetaIR {
+        lineage: Default::default(),
         id,
         tool_slug: "claude-code".to_string(),
         cwd,
@@ -298,7 +312,47 @@ pub(crate) fn list_sessions_in_root(projects_dir: &std::path::Path) -> Result<Ve
         for entry in fs::read_dir(&project_path)? {
             let entry = entry?;
             let path = entry.path();
-            if path.extension().is_some_and(|e| e == "jsonl")
+            if entry.file_type()?.is_dir() {
+                let root = entry.file_name().to_string_lossy().into_owned();
+                for file in walkdir::WalkDir::new(path.join("subagents"))
+                    .follow_root_links(false)
+                    .max_depth(12)
+                    .into_iter()
+                    .filter_map(|e| e.ok())
+                {
+                    if !file.file_type().is_file()
+                        || !file.file_name().to_string_lossy().starts_with("agent-")
+                        || file.path().extension().is_none_or(|e| e != "jsonl")
+                    {
+                        continue;
+                    }
+                    let Ok(mut child) = quick_parse_meta(file.path()) else {
+                        continue;
+                    };
+                    let side = file.path().with_extension("meta.json");
+                    let data: serde_json::Value = fs::symlink_metadata(&side)
+                        .ok()
+                        .filter(|m| m.is_file())
+                        .and_then(|_| fs::read(side).ok())
+                        .and_then(|b| serde_json::from_slice(&b).ok())
+                        .unwrap_or_default();
+                    child.lineage = Lineage {
+                        parent: data["parentAgentId"]
+                            .as_str()
+                            .filter(|id| !id.is_empty())
+                            .map(|id| format!("agent-{id}"))
+                            .or_else(|| {
+                                (data["spawnDepth"].as_u64().unwrap_or(1) <= 1)
+                                    .then(|| root.clone())
+                            }),
+                        agent: Some(data["agentType"].as_str().unwrap_or("subagent").into()),
+                        parent_call_id: data["toolUseId"].as_str().map(str::to_owned),
+                        ..Default::default()
+                    };
+                    sessions.push(child);
+                }
+            } else if entry.file_type()?.is_file()
+                && path.extension().is_some_and(|e| e == "jsonl")
                 && let Ok(meta) = quick_parse_meta(&path)
             {
                 sessions.push(meta);
@@ -306,6 +360,7 @@ pub(crate) fn list_sessions_in_root(projects_dir: &std::path::Path) -> Result<Ve
         }
     }
 
+    crate::session::lineage::link(&mut sessions);
     sessions.sort_by_key(|b| std::cmp::Reverse(b.started_at));
     Ok(sessions)
 }
@@ -330,23 +385,17 @@ impl SessionAdapter for ClaudeSessionAdapter {
     }
 
     fn load_session(&self, id: &str) -> Result<SessionIR> {
-        let projects_dir = projects_dir()?;
-        for project_entry in fs::read_dir(&projects_dir)? {
-            let project_entry = project_entry?;
-            if !project_entry.file_type()?.is_dir() {
-                continue;
-            }
-            let path = project_entry.path().join(format!("{id}.jsonl"));
-            if path.exists() {
-                return parse_session_file(&path);
-            }
-        }
-        Err(AppError::SessionNotFound(id.to_string()))
+        let meta = self
+            .list_sessions()?
+            .into_iter()
+            .find(|m| m.id == id)
+            .ok_or_else(|| AppError::SessionNotFound(id.into()))?;
+        self.load_from_meta(&meta)
     }
 
     fn load_from_meta(&self, meta: &SessionMetaIR) -> Result<SessionIR> {
         match &meta.source_path {
-            Some(path) => parse_session_file(path),
+            Some(path) => Ok(parse_session_file(path)?.with_lineage(meta)),
             None => self.load_session(&meta.id),
         }
     }

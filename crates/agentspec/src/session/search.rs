@@ -89,6 +89,8 @@ pub struct MessageMatch {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SearchResult {
+    #[serde(skip_serializing_if = "super::ir::Lineage::empty")]
+    pub lineage: super::ir::Lineage,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub archive: Option<std::path::PathBuf>,
     pub tool: String,
@@ -461,6 +463,7 @@ fn export_command(tool_slug: &str, id: &str) -> String {
 
 fn to_result(session: &SessionIR, matches: Vec<MessageMatch>, match_count: usize) -> SearchResult {
     SearchResult {
+        lineage: session.lineage.clone(),
         archive: None,
         tool: session.tool_slug.clone(),
         id: session.id.clone(),
@@ -547,6 +550,7 @@ pub fn search_scoped(
             .iter()
             .take(q.limit)
             .map(|meta| SearchResult {
+                lineage: meta.lineage.clone(),
                 archive: archived.then(|| meta.source_path.clone()).flatten(),
                 tool: meta.tool_slug.clone(),
                 id: meta.id.clone(),

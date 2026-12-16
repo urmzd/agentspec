@@ -97,7 +97,13 @@ pub fn sync_session(
     let meta = adapter
         .list_sessions()?
         .into_iter()
-        .find(|m| last || Some(m.id.as_str()) == id)
+        .find(|m| {
+            if last {
+                !m.lineage.is_child()
+            } else {
+                Some(m.id.as_str()) == id
+            }
+        })
         .ok_or_else(|| AppError::SessionNotFound(id.unwrap_or("latest").into()))?;
     let (archive, _) = session::archive::snapshot(adapter.as_ref(), &meta)?;
     let sess = session::archive::read_json(&archive)?;

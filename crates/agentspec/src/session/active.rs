@@ -80,6 +80,7 @@ pub fn best_for_pane(pane: &str) -> Result<ActiveSession> {
 fn best_match(entry: &FleetStoreEntry, sessions: &[SessionMetaIR]) -> Option<MatchedSession> {
     sessions
         .iter()
+        .filter(|s| !s.lineage.is_child())
         .filter_map(|session| {
             score_match(entry, session).map(|(score, reason)| (session, score, reason))
         })
@@ -165,6 +166,7 @@ mod tests {
 
     fn meta(id: &str, tool_slug: &str, cwd: &str) -> SessionMetaIR {
         SessionMetaIR {
+            lineage: Default::default(),
             id: id.to_string(),
             tool_slug: tool_slug.to_string(),
             cwd: Some(cwd.to_string()),

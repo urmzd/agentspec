@@ -82,6 +82,8 @@ pub(crate) fn parse_session_file(path: &Path) -> Result<SessionIR> {
     let mut first_prompt = None;
     let mut session_id = extract_session_id_from_filename(path);
 
+    let mut own_meta = false;
+    let mut child_path = None;
     for line in content.lines() {
         let line = line?;
         let v: serde_json::Value = match serde_json::from_str(&line) {
@@ -96,7 +98,13 @@ pub(crate) fn parse_session_file(path: &Path) -> Result<SessionIR> {
             .and_then(|t| t.parse::<DateTime<Utc>>().ok());
 
         match entry_type {
-            "session_meta" => {
+            // Forked history can include the parent's entire session header.
+            "session_meta" if !own_meta => {
+                own_meta = true;
+                let lineage = Lineage::codex(&v["payload"]);
+                if lineage.is_child() {
+                    child_path = lineage.agent_path;
+                }
                 let payload = &v["payload"];
                 if let Some(id) = payload.get("id").and_then(|i| i.as_str()) {
                     session_id = id.to_string();
@@ -113,6 +121,24 @@ pub(crate) fn parse_session_file(path: &Path) -> Result<SessionIR> {
                 let item_type = payload.get("type").and_then(|t| t.as_str()).unwrap_or("");
 
                 match item_type {
+                    "agent_message" => {
+                        // The first handoff addressed to this child marks the end
+                        // of copied context. Keep that context in the raw trace.
+                        if child_path.is_some()
+                            && payload["recipient"].as_str() == child_path.as_deref()
+                        {
+                            messages.clear();
+                            first_prompt = None;
+                            child_path = None;
+                        }
+                        messages.push(MessageIR {
+                            role: RoleIR::Tool,
+                            content: vec![ContentBlockIR::Unknown {
+                                raw: payload.clone(),
+                            }],
+                            timestamp,
+                        });
+                    }
                     "message" => {
                         let role_str = payload.get("role").and_then(|r| r.as_str()).unwrap_or("");
                         let role = match role_str {
@@ -158,7 +184,7 @@ pub(crate) fn parse_session_file(path: &Path) -> Result<SessionIR> {
                             });
                         }
                     }
-                    "function_call" => {
+                    "function_call" | "custom_tool_call" => {
                         let name = payload
                             .get("name")
                             .and_then(|n| n.as_str())
@@ -166,6 +192,7 @@ pub(crate) fn parse_session_file(path: &Path) -> Result<SessionIR> {
                             .to_string();
                         let args = payload
                             .get("arguments")
+                            .or_else(|| payload.get("input"))
                             .and_then(|a| a.as_str())
                             .unwrap_or("")
                             .to_string();
@@ -174,22 +201,22 @@ pub(crate) fn parse_session_file(path: &Path) -> Result<SessionIR> {
                             content: vec![ContentBlockIR::ToolUse {
                                 name,
                                 input: args,
-                                id: None,
+                                id: payload["call_id"].as_str().map(str::to_owned),
                             }],
                             timestamp,
                         });
                     }
-                    "function_call_output" => {
+                    "function_call_output" | "custom_tool_call_output" => {
                         let output = payload
                             .get("output")
                             .and_then(|o| o.as_str())
                             .unwrap_or("")
                             .to_string();
                         messages.push(MessageIR {
-                            role: RoleIR::Assistant,
+                            role: RoleIR::Tool,
                             content: vec![ContentBlockIR::ToolResult {
                                 content: output,
-                                tool_use_id: None,
+                                tool_use_id: payload["call_id"].as_str().map(str::to_owned),
                                 is_error: false,
                             }],
                             timestamp,
@@ -214,6 +241,8 @@ pub(crate) fn parse_session_file(path: &Path) -> Result<SessionIR> {
     }
 
     let mut session = SessionIR {
+        lineage: Default::default(),
+        delegations: Vec::new(),
         id: session_id,
         tool_slug: "codex".to_string(),
         cwd,
@@ -259,13 +288,15 @@ fn parse_codex_content(val: &serde_json::Value) -> Vec<ContentBlockIR> {
 }
 
 fn quick_parse_meta(path: &Path) -> Result<SessionMetaIR> {
-    let session_id = extract_session_id_from_filename(path);
+    let mut session_id = extract_session_id_from_filename(path);
+    let mut lineage = Lineage::default();
     // Session files can be tens of MB; only the first lines are needed.
     let reader = std::io::BufReader::new(crate::session::archive::reader(path)?);
     let mut cwd = None;
     let mut started_at = None;
     let mut first_prompt = None;
 
+    let mut own_meta = false;
     for line in reader.lines().take(20).map_while(|l| l.ok()) {
         let v: serde_json::Value = match serde_json::from_str(&line) {
             Ok(v) => v,
@@ -274,7 +305,12 @@ fn quick_parse_meta(path: &Path) -> Result<SessionMetaIR> {
 
         let entry_type = v.get("type").and_then(|t| t.as_str()).unwrap_or("");
 
-        if entry_type == "session_meta" {
+        if entry_type == "session_meta" && !own_meta {
+            own_meta = true;
+            lineage = Lineage::codex(&v["payload"]);
+            if let Some(id) = v["payload"]["id"].as_str() {
+                session_id = id.to_owned();
+            }
             let payload = &v["payload"];
             if let Some(c) = payload.get("cwd").and_then(|c| c.as_str()) {
                 cwd = Some(c.to_string());
@@ -284,7 +320,7 @@ fn quick_parse_meta(path: &Path) -> Result<SessionMetaIR> {
             }
         }
 
-        if entry_type == "event_msg" {
+        if entry_type == "event_msg" && !lineage.is_child() {
             let payload = &v["payload"];
             let evt_type = payload.get("type").and_then(|t| t.as_str()).unwrap_or("");
             if evt_type == "user_message"
@@ -302,6 +338,7 @@ fn quick_parse_meta(path: &Path) -> Result<SessionMetaIR> {
     }
 
     Ok(SessionMetaIR {
+        lineage,
         id: session_id,
         tool_slug: "codex".to_string(),
         cwd,
@@ -342,25 +379,23 @@ impl SessionAdapter for CodexSessionAdapter {
                 sessions.push(meta);
             }
         }
+        crate::session::lineage::link(&mut sessions);
         sessions.sort_by_key(|b| std::cmp::Reverse(b.started_at));
         Ok(sessions)
     }
 
     fn load_session(&self, id: &str) -> Result<SessionIR> {
-        let dir = sessions_dir()?;
-        let files = find_all_session_files(&dir)?;
-        for path in &files {
-            let file_id = extract_session_id_from_filename(path);
-            if file_id == id {
-                return parse_session_file(path);
-            }
-        }
-        Err(AppError::SessionNotFound(id.to_string()))
+        let meta = self
+            .list_sessions()?
+            .into_iter()
+            .find(|m| m.id == id)
+            .ok_or_else(|| AppError::SessionNotFound(id.to_owned()))?;
+        self.load_from_meta(&meta)
     }
 
     fn load_from_meta(&self, meta: &SessionMetaIR) -> Result<SessionIR> {
         match &meta.source_path {
-            Some(path) => parse_session_file(path),
+            Some(path) => Ok(parse_session_file(path)?.with_lineage(meta)),
             None => self.load_session(&meta.id),
         }
     }

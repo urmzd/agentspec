@@ -22,11 +22,13 @@ messages:
       - type: tool_use
         name: shell
         input: "{\"command\":[\"cargo\",\"test\"]}"
+        id: call_1
     timestamp: "2026-01-03T11:00:04Z"
-  - role: assistant
+  - role: tool
     content:
       - type: tool_result
         content: "test result: FAILED. 1 failed"
+        tool_use_id: call_1
         is_error: false
     timestamp: "2026-01-03T11:00:09Z"
   - role: assistant
