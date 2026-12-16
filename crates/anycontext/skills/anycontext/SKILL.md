@@ -183,6 +183,24 @@ anycontext session export claude --last -o handoff.md
 anycontext session sync claude codex --last # portable handoff staged for another tool
 ```
 
+## Usage statistics
+
+`usage` answers "what did my agents cost, and what did they actually use?"
+It reads every tool's transcripts and splits tokens and estimated cost by tool,
+model, effort, project, and day. It counts calls per skill, subagent, MCP
+server, tool, and slash command, and lists managed skills no session called.
+
+```sh
+anycontext usage                                # last 30 days, every tool
+anycontext usage --since 7d --source claude
+anycontext usage --project anycontext --format json
+anycontext usage --since all --top 0            # all time, every row
+```
+
+Cost is an estimate at API list prices. Claude prices are built in. Add other
+models to `~/.agents/pricing.yml` (USD per million tokens, keyed by model id
+prefix), or their requests show as unpriced.
+
 ## Scaffold project guidance
 
 Run `anycontext project init --dry-run --format json` in the project root.

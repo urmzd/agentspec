@@ -259,7 +259,7 @@ pub fn remove_server(name: &str) -> Result<()> {
 }
 
 /// Read all servers from the canonical store, skipping unparseable files.
-fn list_stored() -> Vec<(String, Value)> {
+pub(crate) fn list_stored() -> Vec<(String, Value)> {
     let dir = config::shared_mcp_dir();
     let Ok(entries) = std::fs::read_dir(&dir) else {
         return Vec::new();

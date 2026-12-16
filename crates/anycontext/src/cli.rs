@@ -109,6 +109,38 @@ pub enum Command {
         #[command(subcommand)]
         action: SessionAction,
     },
+    /// Token, cost and effort splits, and how often each skill, subagent, MCP server and tool was called
+    #[command(after_help = "\
+Examples:
+  anycontext usage                          last 30 days, every tool
+  anycontext usage --since 7d --source claude
+  anycontext usage --since all --top 0      all time, every row
+  anycontext usage --project anycontext --format json
+
+Cost is an estimate at API list prices. Claude prices are built in; add other
+models to ~/.agents/pricing.yml (USD per million tokens, keyed by model prefix):
+
+  gpt-6.3:
+    input: 2.5
+    output: 10
+    cache_read: 0.25")]
+    Usage {
+        /// Start of the window: YYYY-MM-DD, RFC 3339, a relative age (7d, 24h), or `all`
+        #[arg(long, default_value = "30d")]
+        since: String,
+        /// End of the window (same formats); default now
+        #[arg(long)]
+        until: Option<String>,
+        /// Only one tool's sessions: claude, codex, copilot, gemini
+        #[arg(long)]
+        source: Option<String>,
+        /// Only sessions whose working directory contains this text
+        #[arg(long)]
+        project: Option<String>,
+        /// Rows per table; 0 shows every row
+        #[arg(long, default_value_t = 10)]
+        top: usize,
+    },
     /// Create, check and sync project guidance
     Project {
         #[command(subcommand)]

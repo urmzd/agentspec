@@ -16,6 +16,7 @@
 - [tools/mod.rs](https://github.com/urmzd/anycontext/blob/main/crates/anycontext/src/tools/mod.rs): CodingTool trait, McpDialect, and the 11 supported tools
 - [mcp/dialect.rs](https://github.com/urmzd/anycontext/blob/main/crates/anycontext/src/mcp/dialect.rs): Translation between the canonical MCP shape and each tool's native format
 - [session/search.rs](https://github.com/urmzd/anycontext/blob/main/crates/anycontext/src/session/search.rs): Structured search across every AI coding session on the machine
+- [usage/mod.rs](https://github.com/urmzd/anycontext/blob/main/crates/anycontext/src/usage/mod.rs): Token, cost, and effort splits plus skill, subagent, MCP, and tool call counts across every session
 - [adapters/mod.rs](https://github.com/urmzd/anycontext/blob/main/crates/anycontext/src/adapters/mod.rs): Adapter trait for vendor formats
 - [Justfile](https://github.com/urmzd/anycontext/blob/main/Justfile): Build, lint, and test commands
 

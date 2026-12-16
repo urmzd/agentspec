@@ -55,6 +55,7 @@
 - **Discovery & sync.** Discover and adopt resources, then refresh explicitly selected tool links.
 - **Integrity verification.** Checksums tell ordinary change from real drift. `sync` follows edits to files you own and store updates, and refreshes tool copies that are only out of date. Only a missing resource, a changed git or local resource, or a tool copy edited in place is reported.
 - **Profiles.** Group skills and agents by the kind of work they serve and turn a group off. Its links leave every tool, so the tool stops listing those skills in every session. The store keeps them, and turning the profile on restores the same links.
+- **Usage.** `usage` reads every tool's transcripts and reports tokens and estimated cost split by tool, model, effort, project, and day, plus how often each skill, subagent, MCP server, tool, and slash command was called, next to the managed inventory and the skills no session used.
 - **Sessions.** List, search, fuzzy-find, and export AI coding sessions (Claude, Codex, Copilot, Gemini) as markdown, plus cross-tool sync/import of portable handoffs. `session search` filters by text, role (`--role user` finds what you actually asked), project, files touched, tool used, and date, in human or JSON output. Copilot exports are enriched with summary, repo, branch, files touched, checkpoints, and references.
 - **Fleets.** Manage multi-agent fleets through a backend interface: a no-tmux store backend for portable orchestration state, and a native tmux backend compatible with the `orchestrate-agents` fleet helper.
 - **Worktrees.** Create, list, and remove per-repo git worktrees under `<repo>/.worktrees/` without switching the primary checkout.
@@ -178,6 +179,9 @@ anycontext project remove <project>           # Delete the synced copy (original
 
 # Sessions
 anycontext session archive                    # Save local JSON snapshots for all four tools
+anycontext usage                               # Last 30 days: cost, effort, skill and tool calls
+anycontext usage --since 7d --source claude    # One tool, one week
+anycontext usage --since all --top 0 --format json  # Every row, all time, machine-readable
 anycontext session archive codex              # Include compressed Codex transcripts
 anycontext session search --archived "slack" --role user --format json
 anycontext session import claude /path/to/session.json.zst  # Render a brief Markdown handoff
