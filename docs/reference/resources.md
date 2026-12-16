@@ -410,7 +410,9 @@ Each snapshot lives under `~/.agents/sessions/archive/v1/<source>/<key>/`.
 
 The key hashes the source path and file bytes. Repeating the command skips unchanged snapshots.
 Editing or moving a source creates another snapshot. Different files can have the same session ID.
-Search counts snapshots, including previous versions.
+Search counts snapshots, including previous versions. It skips unreadable metadata with a warning.
+Snapshots do not reconstruct parent and child sessions. Claude Code discovery skips nested subagent files.
+Codex preserves subagent events in the original trace when the source records them.
 The archive contains private prompts and tool output. Compression provides no encryption.
 Keep it out of version control. Removing a source does not remove the archive.
 

@@ -166,8 +166,17 @@ pub fn list() -> Result<Vec<SessionMetaIR>> {
             {
                 continue;
             }
-            let mut meta: SessionMetaIR =
-                serde_json::from_reader(fs::File::open(entry.path().join("meta.json"))?)?;
+            let path = entry.path().join("meta.json");
+            let mut meta: SessionMetaIR = match fs::read(&path)
+                .map_err(AppError::from)
+                .and_then(|bytes| Ok(serde_json::from_slice(&bytes)?))
+            {
+                Ok(meta) => meta,
+                Err(err) => {
+                    eprintln!("Skipping {}: {err}", path.display());
+                    continue;
+                }
+            };
             meta.tool_slug = tool.tool_slug().into();
             meta.source_path = Some(entry.path().join("session.json.zst"));
             rows.push(meta);

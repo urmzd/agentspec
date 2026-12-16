@@ -2467,6 +2467,12 @@ fn session_archive_survives_source_removal_and_renders_on_demand() {
     assert_eq!(run(&["archive"])["stored"], 1);
     assert_eq!(run(&["archive", "codex"])["unchanged"], 1);
     fs::remove_file(src).unwrap();
+    // A damaged neighbor must not hide intact snapshots.
+    let damaged = root
+        .join(".agents/sessions/archive/v1/codex")
+        .join("a".repeat(64));
+    fs::create_dir_all(&damaged).unwrap();
+    fs::write(damaged.join("meta.json"), "{").unwrap();
     let hits = run(&["search", "--archived", "slack"]);
     assert_eq!(hits["matched"], 1);
     let hit = &hits["results"][0];
