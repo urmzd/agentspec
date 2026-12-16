@@ -1,5 +1,5 @@
 ---
-description: "Manage agent skills and sub-agents across AI coding tools, with a TUI"
+description: "Your context, any agent: skills, MCP servers, memories and sessions in every AI coding tool"
 image: showcase/hero-light.png
 image_dark: showcase/hero-dark.png
 ---

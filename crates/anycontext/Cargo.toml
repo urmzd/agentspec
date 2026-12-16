@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Universal agent skill and sub-agent manager with TUI"
+description = "Your context, any agent: skills, subagents, MCP servers, memories and sessions synced into every AI coding tool"
 
 [[bin]]
 name = "anycontext"
