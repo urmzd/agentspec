@@ -23,6 +23,16 @@ fn read(root: &Path, name: &str) -> Result<Option<String>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
         Ok(m) if m.is_file() => Ok(Some(fs::read_to_string(path)?)),
+        // `AGENTS.md -> CLAUDE.md` is a common layout. Follow a link only when
+        // it resolves to a regular file inside the project.
+        Ok(m) if m.is_symlink() => match path.canonicalize() {
+            Ok(target) if target.starts_with(root) && target.is_file() => {
+                Ok(Some(fs::read_to_string(target)?))
+            }
+            _ => Err(AppError::Other(format!(
+                "{name} is a symlink that must resolve to a regular file inside the project"
+            ))),
+        },
         Ok(_) => Err(AppError::Other(format!("{name} must be a regular file"))),
     }
 }

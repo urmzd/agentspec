@@ -2634,6 +2634,34 @@ fn guidance_refuses_symlink_before_writing() {
     assert!(!root.join("outside").exists());
 }
 
+#[cfg(unix)]
+#[test]
+fn guidance_follows_symlinked_guide_inside_project() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("app");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("CLAUDE.md"), "Read [product](PRODUCT.md).").unwrap();
+    std::os::unix::fs::symlink("CLAUDE.md", root.join("AGENTS.md")).unwrap();
+    agentspec(&root)
+        .args(["project", "init"])
+        .assert()
+        .success();
+    assert!(root.join("PRODUCT.md").exists());
+    assert_eq!(
+        fs::read_to_string(root.join("CLAUDE.md")).unwrap(),
+        "Read [product](PRODUCT.md)."
+    );
+
+    let outside = home.path().join("outside.md");
+    fs::write(&outside, "secret").unwrap();
+    fs::remove_file(root.join("AGENTS.md")).unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("AGENTS.md")).unwrap();
+    agentspec(&root)
+        .args(["project", "check"])
+        .assert()
+        .failure();
+}
+
 #[test]
 fn guidance_scopes_user_session_references_without_publishing_content() {
     let home = tempfile::tempdir().unwrap();
