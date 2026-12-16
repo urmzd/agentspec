@@ -89,6 +89,8 @@ pub struct MessageMatch {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SearchResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archive: Option<std::path::PathBuf>,
     pub tool: String,
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -247,7 +249,7 @@ impl Prefilter {
     /// `false` only when the file is readable and provably lacks a word.
     /// Anything uncertain (no path, read error) passes through to a full parse.
     fn may_match(&self, path: Option<&Path>) -> bool {
-        if self.0.is_empty() {
+        if self.0.is_empty() || path.is_some_and(|p| p.extension().is_some_and(|e| e == "zst")) {
             return true;
         }
         let Some(bytes) = path.and_then(|p| std::fs::read(p).ok()) else {
@@ -268,7 +270,13 @@ enum Scan {
     Hit(Box<SearchResult>),
 }
 
-fn scan_one(meta: &SessionMetaIR, q: &SearchQuery, matcher: &Matcher, pre: &Prefilter) -> Scan {
+fn scan_one(
+    meta: &SessionMetaIR,
+    q: &SearchQuery,
+    matcher: &Matcher,
+    pre: &Prefilter,
+    archived: bool,
+) -> Scan {
     if !pre.may_match(meta.source_path.as_deref()) {
         return Scan::Prefiltered;
     }
@@ -277,7 +285,15 @@ fn scan_one(meta: &SessionMetaIR, q: &SearchQuery, matcher: &Matcher, pre: &Pref
     };
     // A transcript that fails to parse is skipped, not fatal — one corrupt
     // file must not sink a search across every tool.
-    let Ok(session) = adapter.load_from_meta(meta) else {
+    let loaded = if archived {
+        let Some(path) = meta.source_path.as_deref() else {
+            return Scan::Unreadable;
+        };
+        super::archive::read_json(path)
+    } else {
+        adapter.load_from_meta(meta)
+    };
+    let Ok(session) = loaded else {
         return Scan::Unreadable;
     };
 
@@ -318,7 +334,12 @@ fn scan_one(meta: &SessionMetaIR, q: &SearchQuery, matcher: &Matcher, pre: &Pref
 
     let count = all.len();
     let shown = all.into_iter().take(q.hits_per_session).collect();
-    Scan::Hit(Box::new(to_result(&session, shown, count)))
+    let mut result = to_result(&session, shown, count);
+    if archived {
+        result.archive = meta.source_path.clone();
+        result.tool = meta.tool_slug.clone();
+    }
+    Scan::Hit(Box::new(result))
 }
 
 fn contains_ci(haystack: Option<&str>, needle: &str) -> bool {
@@ -440,6 +461,7 @@ fn export_command(tool_slug: &str, id: &str) -> String {
 
 fn to_result(session: &SessionIR, matches: Vec<MessageMatch>, match_count: usize) -> SearchResult {
     SearchResult {
+        archive: None,
         tool: session.tool_slug.clone(),
         id: session.id.clone(),
         project: session.project.clone(),
@@ -463,13 +485,17 @@ fn to_result(session: &SessionIR, matches: Vec<MessageMatch>, match_count: usize
 
 /// Run the search. Sessions are visited newest first, so `--limit` returns the
 /// most recent matches rather than an arbitrary slice.
-pub fn search(q: &SearchQuery) -> Result<SearchReport> {
+pub fn search(q: &SearchQuery, archived: bool) -> Result<SearchReport> {
     let matcher = Matcher::build(q)?;
-    let sources: Vec<String> = adapters::available_session_adapters()
-        .iter()
-        .map(|a| a.tool_slug().to_string())
-        .filter(|slug| q.sources.is_empty() || q.sources.iter().any(|s| slug_matches(s, slug)))
-        .collect();
+    let sources: Vec<String> = (if archived {
+        adapters::all_session_adapters()
+    } else {
+        adapters::available_session_adapters()
+    })
+    .iter()
+    .map(|a| a.tool_slug().to_string())
+    .filter(|slug| q.sources.is_empty() || q.sources.iter().any(|s| slug_matches(s, slug)))
+    .collect();
 
     if !q.sources.is_empty() && sources.is_empty() {
         return Err(AppError::Other(format!(
@@ -478,10 +504,14 @@ pub fn search(q: &SearchQuery) -> Result<SearchReport> {
         )));
     }
 
-    let candidates: Vec<SessionMetaIR> = discover::discover_all_sessions()?
-        .into_iter()
-        .filter(|m| passes_meta(m, q))
-        .collect();
+    let candidates: Vec<SessionMetaIR> = (if archived {
+        super::archive::list()?
+    } else {
+        discover::discover_all_sessions()?
+    })
+    .into_iter()
+    .filter(|m| passes_meta(m, q))
+    .collect();
 
     // Roles narrow which messages a query may match. Without a query there is
     // nothing to narrow, and reporting every message of that role would bury
@@ -508,6 +538,7 @@ pub fn search(q: &SearchQuery) -> Result<SearchReport> {
             .iter()
             .take(q.limit)
             .map(|meta| SearchResult {
+                archive: archived.then(|| meta.source_path.clone()).flatten(),
                 tool: meta.tool_slug.clone(),
                 id: meta.id.clone(),
                 project: meta.project.clone(),
@@ -534,7 +565,7 @@ pub fn search(q: &SearchQuery) -> Result<SearchReport> {
         'outer: for (ci, group) in candidates.chunks(chunk).enumerate() {
             let outcomes: Vec<Scan> = group
                 .par_iter()
-                .map(|meta| scan_one(meta, q, &matcher, &pre))
+                .map(|meta| scan_one(meta, q, &matcher, &pre, archived))
                 .collect();
             for (i, outcome) in outcomes.into_iter().enumerate() {
                 match outcome {
@@ -555,6 +586,22 @@ pub fn search(q: &SearchQuery) -> Result<SearchReport> {
         }
     }
 
+    if archived {
+        for result in &mut results {
+            if let Some(key) = result
+                .archive
+                .as_deref()
+                .and_then(Path::parent)
+                .and_then(Path::file_name)
+            {
+                result.export_command = format!(
+                    "agentspec session export {} {} --archived",
+                    result.tool,
+                    key.to_string_lossy()
+                );
+            }
+        }
+    }
     let matched = results.len();
     Ok(SearchReport {
         candidates: candidates.len(),
@@ -722,7 +769,7 @@ mod tests {
             roles: vec![RoleIR::User],
             ..Default::default()
         };
-        let err = search(&q).unwrap_err().to_string();
+        let err = search(&q, false).unwrap_err().to_string();
         assert!(err.contains("--role narrows"), "got: {err}");
     }
 

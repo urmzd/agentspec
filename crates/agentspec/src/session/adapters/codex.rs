@@ -11,7 +11,7 @@ pub struct CodexSessionAdapter;
 fn sessions_dir() -> Result<PathBuf> {
     let home = dirs::home_dir().ok_or_else(|| AppError::Other("No home directory".into()))?;
     let dir = home.join(".codex").join("sessions");
-    if !dir.exists() {
+    if !dir.exists() && !dir.with_file_name("archived_sessions").exists() {
         return Err(AppError::Other(format!(
             "Codex sessions directory not found: {}",
             dir.display()
@@ -23,7 +23,10 @@ fn sessions_dir() -> Result<PathBuf> {
 fn find_all_session_files(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     // Iterative traversal with depth limit to avoid stack overflow on deep trees.
-    let mut stack: Vec<(PathBuf, u32)> = vec![(dir.to_path_buf(), 0)];
+    let mut stack: Vec<(PathBuf, u32)> = vec![
+        (dir.to_path_buf(), 0),
+        (dir.with_file_name("archived_sessions"), 0),
+    ];
     const MAX_DEPTH: u32 = 8;
 
     while let Some((current, depth)) = stack.pop() {
@@ -33,9 +36,14 @@ fn find_all_session_files(dir: &Path) -> Result<Vec<PathBuf>> {
         };
         for entry in entries.filter_map(|e| e.ok()) {
             let path = entry.path();
+            if path.is_symlink() {
+                continue;
+            }
             if path.is_dir() && depth < MAX_DEPTH {
                 stack.push((path, depth + 1));
-            } else if path.extension().is_some_and(|e| e == "jsonl") {
+            } else if path.to_string_lossy().ends_with(".jsonl.zst")
+                || path.extension().is_some_and(|e| e == "jsonl")
+            {
                 files.push(path);
             }
         }
@@ -46,6 +54,12 @@ fn find_all_session_files(dir: &Path) -> Result<Vec<PathBuf>> {
 }
 
 pub(crate) fn extract_session_id_from_filename(path: &Path) -> String {
+    let plain = path.with_extension("");
+    let path = if path.extension().is_some_and(|e| e == "zst") {
+        &plain
+    } else {
+        path
+    };
     let stem = path
         .file_stem()
         .unwrap_or_default()
@@ -61,7 +75,7 @@ pub(crate) fn extract_session_id_from_filename(path: &Path) -> String {
 }
 
 pub(crate) fn parse_session_file(path: &Path) -> Result<SessionIR> {
-    let content = fs::read_to_string(path)?;
+    let content = std::io::BufReader::new(crate::session::archive::reader(path)?);
     let mut messages = Vec::new();
     let mut cwd = None;
     let mut started_at = None;
@@ -69,7 +83,8 @@ pub(crate) fn parse_session_file(path: &Path) -> Result<SessionIR> {
     let mut session_id = extract_session_id_from_filename(path);
 
     for line in content.lines() {
-        let v: serde_json::Value = match serde_json::from_str(line) {
+        let line = line?;
+        let v: serde_json::Value = match serde_json::from_str(&line) {
             Ok(v) => v,
             Err(_) => continue,
         };
@@ -246,7 +261,7 @@ fn parse_codex_content(val: &serde_json::Value) -> Vec<ContentBlockIR> {
 fn quick_parse_meta(path: &Path) -> Result<SessionMetaIR> {
     let session_id = extract_session_id_from_filename(path);
     // Session files can be tens of MB; only the first lines are needed.
-    let reader = std::io::BufReader::new(fs::File::open(path)?);
+    let reader = std::io::BufReader::new(crate::session::archive::reader(path)?);
     let mut cwd = None;
     let mut started_at = None;
     let mut first_prompt = None;
@@ -309,7 +324,12 @@ impl SessionAdapter for CodexSessionAdapter {
 
     fn session_roots(&self) -> Vec<PathBuf> {
         dirs::home_dir()
-            .map(|h| vec![h.join(".codex").join("sessions")])
+            .map(|h| {
+                vec![
+                    h.join(".codex/sessions"),
+                    h.join(".codex/archived_sessions"),
+                ]
+            })
             .unwrap_or_default()
     }
 

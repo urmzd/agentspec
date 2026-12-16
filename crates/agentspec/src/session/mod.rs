@@ -1,6 +1,7 @@
 pub mod active;
 pub mod adapter;
 pub mod adapters;
+pub mod archive;
 pub mod discover;
 pub mod find;
 pub mod ir;

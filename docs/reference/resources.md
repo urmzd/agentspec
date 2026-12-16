@@ -396,12 +396,38 @@ Native tool schemas (JSONL / SQLite, tool-specific). Exportable as portable mark
 
 Copilot exports are enriched from `~/.copilot/session-store.db` (SQLite, via `rusqlite`). On top of the message stream in `events.jsonl`, the export pulls the session summary, repository (as project), branch, files touched (`## Files Touched`), checkpoints (`## Checkpoints` with overview / work-done / technical-details / next-steps), and references (`## References`) from the `sessions`, `session_files`, `checkpoints`, and `session_refs` tables. A missing DB is a graceful no-op.
 
+### Local JSON archive
+
+Run `agentspec session archive [source]` to save the sessions that the selected adapters list.
+Omit the source to include Claude Code, Codex, GitHub Copilot, and Gemini CLI.
+Codex reads both `.jsonl` and `.jsonl.zst` from its sessions and archived_sessions directories.
+
+Each snapshot lives under `~/.agents/sessions/archive/v1/<source>/<key>/`.
+
+- `raw.json.zst` or `raw.jsonl.zst` preserves the original transcript, including fields the adapter skips.
+- `session.json.zst` holds the normalized SessionIR used for search, export, and import.
+- `meta.json` holds listing metadata so filters can skip unrelated transcripts.
+
+The key hashes the source path and file bytes. Repeating the command skips unchanged snapshots.
+Editing or moving a source creates another snapshot. Different files can have the same session ID.
+Search counts snapshots, including previous versions. It skips unreadable metadata with a warning.
+Snapshots do not reconstruct parent and child sessions. Claude Code discovery skips nested subagent files.
+Codex preserves subagent events in the original trace when the source records them.
+The archive contains private prompts and tool output. Compression provides no encryption.
+Keep it out of version control. Removing a source does not remove the archive.
+
+Use `agentspec session search --archived --format json` to get the normalized file path in
+`results[].archive`. Each result includes an export command that works without the source.
+Use `agentspec session export <source> <key> --archived` to print the full Markdown transcript.
+
 ### Cross-Tool Handoffs
 
-Native session stores are append-only / tool-internal, so agentspec does not fabricate native session files. Instead it stages a portable markdown handoff keyed by the **target** tool under `~/.agents/sessions/<target>/`:
+- `agentspec session sync <source> <target> [<id>] [--last]` archives the full source locally and renders a target handoff.
+- `agentspec session import <target> <file>` accepts normalized JSON, compressed normalized JSON, or an existing Markdown handoff.
 
-- `agentspec session sync <source> <target> [<id>] [--last]`: load a session from the source tool (reusing the read adapter + IR), render a portable markdown handoff, and stage it at `~/.agents/sessions/<target>/<id>.md`.
-- `agentspec session import <target> <file>`: stage an external markdown handoff at `~/.agents/sessions/<target>/<stem>.md`.
+Both commands stage Markdown at `~/.agents/sessions/<target>/<id>.md` and leave native stores untouched.
+For JSON, the default brief handoff excludes system messages and tool output.
+Use `--context full` to include all content supported by the renderer. Existing Markdown passes through unchanged.
 
 ### Discovery
 
