@@ -89,8 +89,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: agentspec-${{ matrix.target }}
-          path: target/${{ matrix.target }}/release/agentspec
+          name: anycontext-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/anycontext
   release:
     environment: release
     name: Release
@@ -122,10 +122,13 @@ jobs:
       - name: Prepare release assets
         run: |
           mkdir -p release-assets
-          for dir in artifacts/agentspec-*/; do
+          for dir in artifacts/anycontext-*/; do
             target=$(basename "$dir")
-            cp "$dir/agentspec" "release-assets/$target"
+            cp "$dir/anycontext" "release-assets/$target"
             chmod +x "release-assets/$target"
+            # Bridge for installs from before the rename: their self-update
+            # downloads agentspec-<target>. Drop after two releases.
+            cp "release-assets/$target" "release-assets/agentspec-${target#anycontext-}"
           done
       - name: Authenticate with crates.io
         id: auth

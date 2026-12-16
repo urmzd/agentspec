@@ -1,6 +1,6 @@
 # Roadmap
 
-Planned features and improvements for agentspec.
+Planned features and improvements for anycontext.
 
 ## Planned
 

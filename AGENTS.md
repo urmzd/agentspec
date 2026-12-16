@@ -2,13 +2,13 @@
 
 ## Identity
 
-`agentspec` is a Rust CLI + TUI for managing portable agent resources across AI coding tools: skills, agents, MCP servers, sessions, project configs/instruction files, memories, `llms.txt`, plans, permission profiles, hooks, and plugin manifests.
+`anycontext` is a Rust CLI + TUI for managing portable agent resources across AI coding tools: skills, agents, MCP servers, sessions, project configs/instruction files, memories, `llms.txt`, plans, permission profiles, hooks, and plugin manifests.
 
 ## Architecture
 
-Cargo workspace with two published crates: `crates/agentspec` (the CLI + TUI binary, fully synchronous) and `crates/agentspec-sdk` (a standalone SDK for bootstrapping AI-powered CLI tools: config and CLI scaffolding helpers; not consumed by the binary).
+Cargo workspace with two published crates: `crates/anycontext` (the CLI + TUI binary, fully synchronous) and `crates/anycontext-sdk` (a standalone SDK for bootstrapping AI-powered CLI tools: config and CLI scaffolding helpers; not consumed by the binary).
 
-Anchors, all under `crates/agentspec/src/`: the canonical IR is the `Resource` type and 8 `ResourceKind`s in `ir.rs`; every vendor format converts to/from it through the `Adapter` trait defined in `adapters/mod.rs`. AI tools are described by the `CodingTool` trait and the `define_tool!` macro in `tools/mod.rs`, which also declares each tool's `McpDialect` (where and in what format it stores MCP servers). Live inventory state (`Config`, `TrackedResource`, SHA-256 hashing as the lock) lives in `inventory.rs`; `lockfile.rs` is legacy `.skill-lock.json` serde kept for migration only. Each CLI command maps to one module under `ops/` (clap definitions in `cli.rs`), session read adapters and the session IR live under `session/`, ratatui screens under `tui/screens/`, sentinel-keyed JSON settings edits (permissions) in `jsonfile.rs`, and MCP under `mcp/` (`mod.rs` owns the canonical store and fan-out, `dialect.rs` translates one stored definition into each tool's native format). Use `rg` on a trait or type name to find the matching implementations.
+Anchors, all under `crates/anycontext/src/`: the canonical IR is the `Resource` type and 8 `ResourceKind`s in `ir.rs`; every vendor format converts to/from it through the `Adapter` trait defined in `adapters/mod.rs`. AI tools are described by the `CodingTool` trait and the `define_tool!` macro in `tools/mod.rs`, which also declares each tool's `McpDialect` (where and in what format it stores MCP servers). Live inventory state (`Config`, `TrackedResource`, SHA-256 hashing as the lock) lives in `inventory.rs`; `lockfile.rs` is legacy `.skill-lock.json` serde kept for migration only. Each CLI command maps to one module under `ops/` (clap definitions in `cli.rs`), session read adapters and the session IR live under `session/`, ratatui screens under `tui/screens/`, sentinel-keyed JSON settings edits (permissions) in `jsonfile.rs`, and MCP under `mcp/` (`mod.rs` owns the canonical store and fan-out, `dialect.rs` translates one stored definition into each tool's native format). Use `rg` on a trait or type name to find the matching implementations.
 
 ## Linking Mechanism
 
@@ -20,10 +20,10 @@ Resources live in the shared store (`~/.agents/skills/`, `~/.agents/agents/`). T
 1. **Reconcile** -- adopts existing links on disk that aren't tracked in config (handles links created by older versions or external tools)
 2. **Refresh** -- re-copies `local`-sourced resources from their origins into the store
 3. **Link** -- repairs missing tool copies only for explicitly tracked destinations; does not expand to new tools
-4. **Reconcile** -- applies ordinary change so it never reads as an integrity issue (`ops/reconcile.rs`): recorded hashes follow observed files (project configs, `llms.txt`, memories, plans) and store updates to `discovered` resources, records for observed files that are gone are dropped, and tool copies that still match what agentspec last wrote are rewritten when the store moves on
+4. **Reconcile** -- applies ordinary change so it never reads as an integrity issue (`ops/reconcile.rs`): recorded hashes follow observed files (project configs, `llms.txt`, memories, plans) and store updates to `discovered` resources, records for observed files that are gone are dropped, and tool copies that still match what anycontext last wrote are rewritten when the store moves on
 5. **Verify** -- reports only what needs a person (`ops/verify.rs`): a resource missing from the store, a `git` or `local` resource whose store copy changed, or a tool copy edited in place
 
-Each copy link records the hash of what agentspec wrote there (`ResourceLink::hash`). That baseline is what separates a stale copy (safe to rewrite) from an edited one (never overwritten by `sync`; `manage verify --repair` backs it up, then rewrites it).
+Each copy link records the hash of what anycontext wrote there (`ResourceLink::hash`). That baseline is what separates a stale copy (safe to rewrite) from an edited one (never overwritten by `sync`; `manage verify --repair` backs it up, then rewrites it).
 
 **Relative symlinks** (the `--symlink` strategy) are computed via `pathdiff::diff_paths()` so they survive home directory moves. Example: `~/.claude/skills/my-skill` -> `../../.agents/skills/my-skill`.
 
@@ -44,7 +44,7 @@ cargo build    # debug build
 
 Top-level CLI commands: `manage`, `status`, `sync`, `session`, `project`, `prune`, `profile`, `mcp`, `plans`, `permissions`, `plugins`, `hooks`, `fleet`, `worktree`, `bootstrap`, `tools`, `commands`, `update`, `version`. The only output-format flag is the global `--format human|json` (default `human`).
 
-`bootstrap`, `tools`, and `commands` are the discovery surface: `bootstrap` writes the skills bundled via `include_str!` from `crates/agentspec/skills/` into the store and links them into every tool, `tools` reports what agentspec sees installed, and `commands` dumps the clap tree (JSON for agents, an indented list for people). Keep `Cli`'s `long_about` in `cli.rs` accurate when the concepts change — it is the first thing both humans and agents read.
+`bootstrap`, `tools`, and `commands` are the discovery surface: `bootstrap` writes the skills bundled via `include_str!` from `crates/anycontext/skills/` into the store and links them into every tool, `tools` reports what anycontext sees installed, and `commands` dumps the clap tree (JSON for agents, an indented list for people). Keep `Cli`'s `long_about` in `cli.rs` accurate when the concepts change — it is the first thing both humans and agents read.
 
 ## Code Style
 
@@ -55,15 +55,15 @@ Top-level CLI commands: `manage`, `status`, `sync`, `session`, `project`, `prune
 
 ## Adding a New Vendor Adapter
 
-1. Create `crates/agentspec/src/adapters/<vendor>.rs`
+1. Create `crates/anycontext/src/adapters/<vendor>.rs`
 2. Implement the `Adapter` trait (`parse`, `emit`, `validate`)
-3. Register in `crates/agentspec/src/adapters/mod.rs` (add a `match` arm in `adapter_for_path()`)
-4. Add corresponding `CodingTool` impl in `crates/agentspec/src/tools/mod.rs` via `define_tool!` macro
-5. Add an anonymized fixture under `crates/agentspec/tests/fixtures/` and extend the conformance suite (`src/adapters/conformance_tests.rs`, or `src/session/adapters/conformance_tests.rs` for session parsers): a golden snapshot in `tests/snapshots/` plus the `parse(emit(parse(f))) == parse(f)` round-trip case. Snapshot diffs are reviewable contract changes; regenerate deliberately with `INSTA_UPDATE=always cargo test`.
+3. Register in `crates/anycontext/src/adapters/mod.rs` (add a `match` arm in `adapter_for_path()`)
+4. Add corresponding `CodingTool` impl in `crates/anycontext/src/tools/mod.rs` via `define_tool!` macro
+5. Add an anonymized fixture under `crates/anycontext/tests/fixtures/` and extend the conformance suite (`src/adapters/conformance_tests.rs`, or `src/session/adapters/conformance_tests.rs` for session parsers): a golden snapshot in `tests/snapshots/` plus the `parse(emit(parse(f))) == parse(f)` round-trip case. Snapshot diffs are reviewable contract changes; regenerate deliberately with `INSTA_UPDATE=always cargo test`.
 
 ## Adding a New AI Tool
 
-1. Add one line in `crates/agentspec/src/tools/mod.rs` using the `define_tool!` macro
+1. Add one line in `crates/anycontext/src/tools/mod.rs` using the `define_tool!` macro
 2. Add it to `all_tools()` vec
 3. If the tool hosts MCP servers, give it an `mcp:` target. Reuse an existing `McpDialect`
    when the format matches; a genuinely new format needs a new variant plus read/write/remove
@@ -72,7 +72,7 @@ Top-level CLI commands: `manage`, `status`, `sync`, `session`, `project`, `prune
 
 ## Bundled Skills
 
-The skills `bootstrap` ships live in `crates/agentspec/skills/`, **inside the published
+The skills `bootstrap` ships live in `crates/anycontext/skills/`, **inside the published
 package**, not at the workspace root. `cargo publish` builds from a tarball containing only
 the crate directory, so an `include_str!` reaching above it compiles locally and then fails
 at release time. The `Package` CI job runs `cargo publish --dry-run` on every PR to catch

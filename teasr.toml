@@ -5,7 +5,7 @@ dir = "./showcase"
 family = "MonaspiceNe Nerd Font"
 
 # Both scenes run ./showcase/demo.sh, which seeds a sanitized demo HOME in
-# /tmp/agentspec-demo (fake skills, agents, MCP servers, sessions, memories,
+# /tmp/anycontext-demo (fake skills, agents, MCP servers, sessions, memories,
 # projects) and launches the TUI against it. Captures must never run against
 # a real HOME: real sessions, memories, and project lists leak personal data.
 #
@@ -47,7 +47,7 @@ type = "snapshot"
 name = "skills"
 
 # ── Animated GIF: tour of all eight tabs ──
-# Tab cycle order (see Tab::next in crates/agentspec/src/tui/app.rs):
+# Tab cycle order (see Tab::next in crates/anycontext/src/tui/app.rs):
 # Tools -> Skills -> Agents -> MCP -> Configs -> Sessions -> Fleets -> Memories
 [[scenes]]
 type = "terminal"
