@@ -381,6 +381,7 @@ fn session_sync_brief_context_stages_allowed_handoff_only() {
     assert_eq!(v["source"], "claude-code");
     assert_eq!(v["target"], "codex");
     assert_eq!(v["session_id"], "abc-123");
+    assert!(Path::new(v["archive"].as_str().unwrap()).is_file());
     assert_eq!(v["context"], "brief");
 
     let path = v["path"].as_str().unwrap();
@@ -2434,4 +2435,74 @@ fn profile_commands_reject_unknown_names() {
         .unwrap();
     assert!(out.status.success());
     assert_eq!(stdout_json(&out.stdout), serde_json::json!([]));
+}
+
+#[test]
+fn session_archive_survives_source_removal_and_renders_on_demand() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path();
+    let dir = root.join(".codex/sessions");
+    fs::create_dir_all(&dir).unwrap();
+    let src = dir.join("rollout-2026-01-01T01-02-03-abc.jsonl.zst");
+    let raw=br#"{"type":"session_meta","payload":{"id":"abc","cwd":"/tmp","timestamp":"2026-01-01T01:02:03Z"}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Check slack routing"}]}}
+{"type":"response_item","payload":{"type":"function_call_output","output":"sensitive-tool-data"}}
+{"type":"future_event","payload":{"preserve":true}}
+"#;
+    fs::write(&src, zstd::encode_all(&raw[..], 1).unwrap()).unwrap();
+    let run = |args: &[&str]| {
+        let out = agentspec(root)
+            .args(["--format", "json", "session"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        stdout_json(&out.stdout)
+    };
+    assert_eq!(run(&["search", "slack"])["matched"], 1);
+    assert_eq!(run(&["archive"])["stored"], 1);
+    assert_eq!(run(&["archive", "codex"])["unchanged"], 1);
+    fs::remove_file(src).unwrap();
+    let hits = run(&["search", "--archived", "slack"]);
+    assert_eq!(hits["matched"], 1);
+    let hit = &hits["results"][0];
+    assert_eq!(hit["id"], "abc");
+    let path = hit["archive"].as_str().unwrap();
+    let folder = Path::new(path).parent().unwrap();
+    assert_eq!(
+        zstd::decode_all(fs::File::open(folder.join("raw.jsonl.zst")).unwrap()).unwrap(),
+        raw
+    );
+    let export = run(&[
+        "export",
+        "codex",
+        folder.file_name().unwrap().to_str().unwrap(),
+        "--archived",
+    ]);
+    assert!(
+        export["markdown"]
+            .as_str()
+            .unwrap()
+            .contains("Check slack routing")
+    );
+    let brief = run(&["import", "claude", path]);
+    let md = fs::read_to_string(brief["path"].as_str().unwrap()).unwrap();
+    assert!(md.contains("Check slack routing") && !md.contains("sensitive-tool-data"));
+    let full = run(&["import", "claude", path, "--context", "full"]);
+    assert!(
+        fs::read_to_string(full["path"].as_str().unwrap())
+            .unwrap()
+            .contains("sensitive-tool-data")
+    );
+    let old = root.join("handoff.md");
+    fs::write(&old, "# Legacy").unwrap();
+    let imported = run(&["import", "claude", old.to_str().unwrap()]);
+    assert_eq!(
+        fs::read_to_string(imported["path"].as_str().unwrap()).unwrap(),
+        "# Legacy"
+    );
 }

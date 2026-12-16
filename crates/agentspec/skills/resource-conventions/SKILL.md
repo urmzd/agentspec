@@ -107,7 +107,8 @@ Per-tool config files each tool reads natively (mirrors `PROJECT_FILES` in
 ## Sessions
 
 - **Sources (4)**: claude, codex, copilot, gemini. Native stores are append-only/tool-internal.
-- **Format**: tool-specific JSON/JSONL sources rendered to portable Markdown handoffs.
+- **Format**: Store original JSON/JSONL and normalized SessionIR with `session archive`.
+  Search snapshots with `session search --archived`. Render Markdown for target handoffs.
   Copilot is enriched from `~/.copilot/session-store.db` (SQLite) with summary, repository,
   branch, Files Touched, Checkpoints, and References (missing DB = graceful no-op).
 - **Staging**: `session sync <source> <target> [<id>] [--last]` and

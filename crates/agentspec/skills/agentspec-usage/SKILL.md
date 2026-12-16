@@ -172,6 +172,10 @@ agentspec session search "flaky test" --role user --format json \
 Other session verbs:
 
 ```sh
+agentspec session archive                    # Save local JSON snapshots for all four tools
+agentspec session archive codex              # Include compressed Codex transcripts
+agentspec session search --archived "slack" --role user --format json
+agentspec session import claude /path/to/session.json.zst  # Render a brief Markdown handoff
 agentspec session list                    # newest sessions across all sources
 agentspec session list --source claude --limit 50
 agentspec session find                    # interactive fuzzy picker

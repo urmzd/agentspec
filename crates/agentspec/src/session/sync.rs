@@ -1,7 +1,7 @@
 //! Cross-tool session sync and import.
 //!
 //! `session sync <source> <target>` loads a session from the source tool
-//! (reusing the read adapter + IR), renders it to a portable markdown handoff,
+//! saves the original and normalized JSON, renders a portable Markdown handoff,
 //! and stages it in the canonical store `~/.agents/sessions/<target>/<id>.md`.
 //!
 //! `session import <target> <file>` stages an existing markdown handoff for a
@@ -11,6 +11,7 @@
 //! a portable handoff keyed by the intended target rather than fabricating a
 //! tool-native session file. The path is printed so it can be opened/resumed.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use console::style;
@@ -20,6 +21,7 @@ use crate::error::{AppError, Result};
 use crate::session::{self, adapters, route::ContextMode};
 
 pub struct SyncReport {
+    pub archive: PathBuf,
     pub source: String,
     pub target: String,
     pub session_id: String,
@@ -67,10 +69,13 @@ fn store_for(target_slug: &str, id: &str) -> PathBuf {
 }
 
 fn write_handoff(dest: &Path, content: &str) -> Result<()> {
-    if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(dest, content)?;
+    let parent = dest
+        .parent()
+        .ok_or_else(|| AppError::Other("missing handoff directory".into()))?;
+    std::fs::create_dir_all(parent)?;
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    file.write_all(content.as_bytes())?;
+    file.persist(dest).map_err(|e| e.error)?;
     Ok(())
 }
 
@@ -86,14 +91,16 @@ pub fn sync_session(
     let target_slug = canonical_slug(target)?;
     let adapter = session::get_adapter(source)?;
 
-    let sess = if last {
-        adapter.latest_session()?
-    } else if let Some(id) = id {
-        adapter.load_session(id)?
-    } else {
+    if !last && id.is_none() {
         return Err(AppError::Other("provide a session ID or use --last".into()));
-    };
-
+    }
+    let meta = adapter
+        .list_sessions()?
+        .into_iter()
+        .find(|m| last || Some(m.id.as_str()) == id)
+        .ok_or_else(|| AppError::SessionNotFound(id.unwrap_or("latest").into()))?;
+    let (archive, _) = session::archive::snapshot(adapter.as_ref(), &meta)?;
+    let sess = session::archive::read_json(&archive)?;
     let markdown = session::route::render_context(&sess, context, note);
     let bytes = markdown.len();
     let dest = store_for(&target_slug, &sess.id);
@@ -108,6 +115,7 @@ pub fn sync_session(
     );
     eprintln!("  staged at {}", dest.display());
     Ok(SyncReport {
+        archive,
         source: adapter.tool_slug().to_string(),
         target: target_slug,
         session_id: sess.id,
@@ -117,18 +125,30 @@ pub fn sync_session(
     })
 }
 
-/// Stage an external markdown handoff in the canonical store for `target`.
-pub fn import_session(target: &str, file: &str) -> Result<()> {
+/// Render normalized JSON on demand. Existing Markdown passes through unchanged.
+pub fn import_session(target: &str, file: &str, context: ContextMode) -> Result<PathBuf> {
     let target_slug = canonical_slug(target)?;
     let src = Path::new(file);
     if !src.is_file() {
         return Err(AppError::Other(format!("file not found: {file}")));
     }
-    let content = std::fs::read_to_string(src)?;
-    let id = src
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "imported".into());
+    let (id, content) = if file.ends_with(".json") || file.ends_with(".json.zst") {
+        let sess = session::archive::read_json(src)?;
+        let content = session::route::render_context(&sess, context, None);
+        (sess.id, content)
+    } else if file.ends_with(".jsonl") || file.ends_with(".zst") {
+        return Err(AppError::Other(
+            "import session.json.zst, not the raw trace".into(),
+        ));
+    } else {
+        (
+            src.file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            std::fs::read_to_string(src)?,
+        )
+    };
     let dest = store_for(&target_slug, &id);
     write_handoff(&dest, &content)?;
 
@@ -138,7 +158,7 @@ pub fn import_session(target: &str, file: &str) -> Result<()> {
         target_slug,
         dest.display()
     );
-    Ok(())
+    Ok(dest)
 }
 
 #[cfg(test)]

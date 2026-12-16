@@ -72,7 +72,7 @@ pub const ROUTING_POLICY: RoutingPolicy = RoutingPolicy {
         },
     ],
     safeguards: &[
-        "session sync stages markdown handoffs under ~/.agents/sessions/<target>/ instead of writing native tool session stores",
+        "session sync archives the full source locally and stages only the selected context under ~/.agents/sessions/<target>/",
         "session route supports --dry-run to print the exact payload before delivery",
         "route-active and route-fleet only auto-route sessions matched to fleet panes by tool and related working directory",
     ],

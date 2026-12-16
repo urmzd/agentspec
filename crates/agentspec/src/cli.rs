@@ -768,6 +768,8 @@ pub enum PlansAction {
 
 #[derive(Subcommand)]
 pub enum SessionAction {
+    /// Store compressed originals and normalized JSON locally for one or all tools
+    Archive { source: Option<String> },
     /// Show the policy for routing or syncing context between sessions and fleet panes
     Policy,
     /// List recent sessions, newest first, across one source or all of them
@@ -806,6 +808,9 @@ Examples:
   agentspec session search \"cargo\\s+build\" --regex --hits 10 --context 400
   agentspec session search --tool-used Bash --limit 50")]
     Search {
+        /// Search local JSON snapshots instead of live vendor files
+        #[arg(long)]
+        archived: bool,
         /// Text to look for; omit to list sessions matching the metadata filters
         query: Option<String>,
         /// Narrow which messages the query may match (user, assistant, system, tool)
@@ -861,6 +866,9 @@ Examples:
     },
     /// Export a session as markdown
     Export {
+        /// Read a snapshot key returned by search --archived
+        #[arg(long, requires = "id", conflicts_with = "last")]
+        archived: bool,
         /// Source (claude, codex, copilot, gemini)
         source: String,
         /// Session ID (omit if using --last)
@@ -890,12 +898,15 @@ Examples:
         #[arg(long)]
         note: Option<String>,
     },
-    /// Import a markdown handoff into the canonical store for a target tool
+    /// Render a JSON session or stage existing Markdown for a target tool
     Import {
         /// Target tool (claude, codex, copilot, gemini)
         target: String,
-        /// Path to the markdown handoff file
+        /// SessionIR JSON (.json or .json.zst) or existing Markdown
         file: String,
+        /// Context to render from JSON
+        #[arg(long, value_enum, default_value = "brief")]
+        context: SessionContextMode,
     },
     /// Route allowed session context into a fleet pane
     Route {

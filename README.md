@@ -172,6 +172,10 @@ agentspec project desync <project>           # Stop auto-sync (synced copy stays
 agentspec project remove <project>           # Delete the synced copy (originals untouched)
 
 # Sessions
+agentspec session archive                    # Save local JSON snapshots for all four tools
+agentspec session archive codex              # Include compressed Codex transcripts
+agentspec session search --archived "slack" --role user --format json
+agentspec session import claude /path/to/session.json.zst  # Render a brief Markdown handoff
 agentspec session find                       # Fuzzy-find a session across sources
 agentspec session list                       # Newest sessions across every source
 agentspec session list claude --limit 50     # List sessions for one source (claude, codex, copilot, gemini)

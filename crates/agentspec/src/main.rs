@@ -216,6 +216,26 @@ fn main() -> color_eyre::Result<()> {
             inventory::save_config(&cfg)?;
         }
         Some(Command::Session { action }) => match action {
+            SessionAction::Archive { source } => {
+                let report = session::archive::run(source.as_deref())?;
+                if cli.format == OutputFormat::Json {
+                    println!("{}", serde_json::to_string(&report)?);
+                } else {
+                    println!(
+                        "{} stored, {} unchanged, {} failed in {}",
+                        report.stored,
+                        report.unchanged,
+                        report.failed,
+                        report.path.display()
+                    );
+                }
+                if report.failed > 0 {
+                    return Err(error::AppError::Other(
+                        "some transcripts could not be archived".into(),
+                    )
+                    .into());
+                }
+            }
             SessionAction::Policy => {
                 print_session_policy(cli.format == OutputFormat::Json)?;
             }
@@ -310,6 +330,7 @@ fn main() -> color_eyre::Result<()> {
                 }
             }
             SessionAction::Search {
+                archived,
                 query,
                 roles,
                 sources,
@@ -352,17 +373,20 @@ fn main() -> color_eyre::Result<()> {
                     full,
                     scan,
                 };
-                let report = session::search::search(&q)?;
+                let report = session::search::search(&q, archived)?;
                 session::search::print_report(&report, cli.format == OutputFormat::Json)?;
             }
             SessionAction::Export {
+                archived,
                 source,
                 id,
                 last,
                 output,
             } => {
                 let adapter = session::get_adapter(&source)?;
-                let sess = if last {
+                let sess = if archived {
+                    session::archive::load(adapter.tool_slug(), id.as_deref().unwrap_or_default())?
+                } else if last {
                     adapter.latest_session()?
                 } else if let Some(id) = id {
                     adapter.load_session(&id)?
@@ -427,13 +451,22 @@ fn main() -> color_eyre::Result<()> {
                             "session_id": report.session_id,
                             "context": context_label(report.context),
                             "bytes": report.bytes,
+                            "archive": report.archive,
                             "path": report.path.display().to_string(),
                         }))?
                     );
                 }
             }
-            SessionAction::Import { target, file } => {
-                session::sync::import_session(&target, &file)?;
+            SessionAction::Import {
+                target,
+                file,
+                context,
+            } => {
+                let path =
+                    session::sync::import_session(&target, &file, session_context_mode(context))?;
+                if cli.format == OutputFormat::Json {
+                    println!("{}", serde_json::json!({"path":path}));
+                }
             }
             SessionAction::Route {
                 source,

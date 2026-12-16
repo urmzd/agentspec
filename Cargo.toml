@@ -39,6 +39,7 @@ ureq = { version = "3", features = ["json"] }
 
 # Hashing
 sha2 = "0.11"
+zstd = "0.13"
 hex = "0.4"
 
 # Directories
