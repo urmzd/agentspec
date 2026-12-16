@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.19.0 -->
+## 0.19.0 (2026-12-16)
+
+### Breaking
+
+- rename agentspec to anycontext (#41) ([9f6ebed](https://github.com/urmzd/anycontext/commit/9f6ebede001aa8ee6fe18b27d8b642455b8afa76))
+
+[Full Changelog](https://github.com/urmzd/anycontext/compare/v0.18.0...v0.19.0)
+
+
 <!-- sr:release 0.18.0 -->
 ## 0.18.0 (2026-12-16)
 
