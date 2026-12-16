@@ -19,9 +19,25 @@ pub struct ProjectFileSpec {
     pub is_directory: bool,
 }
 
+pub const GUIDES: [&str; 3] = ["PRODUCT.md", "DESIGN.md", "ARCHITECTURE.md"];
+
+const fn guide(filename: &'static str) -> ProjectFileSpec {
+    ProjectFileSpec {
+        kind: TrackedKind::ProjectConfig,
+        editor: "open-spec",
+        filename,
+        project_path: filename,
+        global_path: None,
+        is_directory: false,
+    }
+}
+
 /// All known project file specs — open-spec configs, instruction files, and llms.txt.
 pub static PROJECT_FILES: &[ProjectFileSpec] = &[
     // ── Open spec ──
+    guide(GUIDES[0]),
+    guide(GUIDES[1]),
+    guide(GUIDES[2]),
     ProjectFileSpec {
         kind: TrackedKind::ProjectConfig,
         editor: "open-spec",
@@ -112,6 +128,9 @@ pub fn find_in_project(
     let mut found = Vec::new();
     for spec in PROJECT_FILES {
         let path = project_root.join(spec.project_path);
+        if GUIDES.contains(&spec.filename) && !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
+            continue;
+        }
         if path.exists() {
             found.push((spec, path));
         }
