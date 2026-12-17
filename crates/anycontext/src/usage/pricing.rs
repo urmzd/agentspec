@@ -1,8 +1,8 @@
 //! Per-model token prices, used to estimate what a session cost.
 //!
 //! The built-in table covers Claude models, from
-//! https://platform.claude.com/docs/en/about-claude/pricing, and the OpenAI
-//! models Codex runs, from https://developers.openai.com/api/docs/pricing.
+//! https://platform.claude.com/docs/en/about-claude/pricing, and OpenAI
+//! models, from https://developers.openai.com/api/docs/pricing.
 //! A model missing from both is still counted, and `~/.agents/pricing.yml`
 //! can add or override any model.
 //!
@@ -68,6 +68,10 @@ struct Price {
     /// Prompts over this many tokens (input + cache read + cache write) pay
     /// `long` instead of `base`.
     long: Option<(u64, Rates)>,
+    /// Match only the id itself or a dated snapshot (`-2025-04-14`), not any
+    /// longer id. OpenAI names siblings by suffix (`gpt-4.1-nano`), so a
+    /// plain prefix would price them at the wrong rates.
+    exact: bool,
 }
 
 /// The token counts of one request, as the cost formula needs them.
@@ -92,13 +96,26 @@ const WEB_SEARCH_USD: f64 = 0.01;
 const OPENAI_LONG_CONTEXT: u64 = 272_000;
 
 /// OpenAI rates: input, cached input and output, short then long context.
-/// OpenAI bills no separate cache write, so a write costs plain input.
+/// Codex logs no cache writes, so a write costs plain input.
 fn openai(short: [f64; 3], long: [f64; 3]) -> Price {
-    let rates = |[input, cached, output]: [f64; 3]| Rates::new(input, input, input, cached, output);
     Price {
-        base: rates(short),
-        long: Some((OPENAI_LONG_CONTEXT, rates(long))),
+        long: Some((OPENAI_LONG_CONTEXT, openai_rates(long))),
+        ..openai_flat(short)
     }
+}
+
+/// OpenAI rates for a model with one price at every prompt length.
+fn openai_flat(rates: [f64; 3]) -> Price {
+    Price {
+        base: openai_rates(rates),
+        long: None,
+        exact: true,
+    }
+}
+
+/// A model with no cached-input price bills cached tokens as plain input.
+fn openai_rates([input, cached, output]: [f64; 3]) -> Rates {
+    Rates::new(input, input, input, cached, output)
 }
 
 /// Built-in prices from the official pricing pages, by model id prefix.
@@ -106,6 +123,7 @@ fn builtin() -> Vec<(&'static str, Price)> {
     let p = |r: Rates| Price {
         base: r,
         long: None,
+        exact: false,
     };
     vec![
         (
@@ -174,6 +192,7 @@ fn builtin() -> Vec<(&'static str, Price)> {
             Price {
                 base: Rates::new(0.10, 0.125, 0.20, 0.01, 0.50),
                 long: Some((100_000, Rates::new(0.50, 0.625, 1.0, 0.05, 2.50))),
+                exact: false,
             },
         ),
         ("claude-haiku-4-5", p(Rates::new(1.0, 1.25, 2.0, 0.10, 5.0))),
@@ -192,13 +211,38 @@ fn builtin() -> Vec<(&'static str, Price)> {
         ("gpt-6-astra", openai([10.0, 1.0, 50.0], [20.0, 2.0, 75.0])),
         ("gpt-6-sol", openai([2.0, 0.20, 10.0], [4.0, 0.40, 15.0])),
         ("gpt-6-luna", openai([0.10, 0.01, 0.50], [0.20, 0.02, 0.75])),
+        ("gpt-5.6-sol", openai([5.0, 0.50, 30.0], [10.0, 1.0, 45.0])),
         (
-            "gpt-5.3-codex",
-            p(Rates::new(1.75, 1.75, 1.75, 0.175, 14.0)),
+            "gpt-5.6-terra",
+            openai([2.0, 0.20, 12.0], [4.0, 0.40, 18.0]),
         ),
+        (
+            "gpt-5.6-luna",
+            openai([0.20, 0.02, 1.20], [0.40, 0.04, 1.80]),
+        ),
+        ("gpt-5.5", openai([5.0, 0.50, 30.0], [10.0, 1.0, 45.0])),
+        (
+            "gpt-5.5-pro",
+            openai([30.0, 30.0, 180.0], [60.0, 60.0, 270.0]),
+        ),
+        ("gpt-5.4", openai([2.5, 0.25, 15.0], [5.0, 0.50, 22.5])),
+        (
+            "gpt-5.4-pro",
+            openai([30.0, 30.0, 180.0], [60.0, 60.0, 270.0]),
+        ),
+        ("gpt-5.4-mini", openai_flat([0.75, 0.075, 4.50])),
+        ("gpt-5.4-nano", openai_flat([0.20, 0.02, 1.25])),
+        ("gpt-5.3-codex", openai_flat([1.75, 0.175, 14.0])),
+        ("gpt-5.2", openai_flat([1.75, 0.175, 14.0])),
+        ("gpt-5.2-pro", openai_flat([21.0, 21.0, 168.0])),
+        ("gpt-5.1", openai_flat([1.25, 0.125, 10.0])),
+        ("gpt-4.1", openai_flat([2.0, 0.50, 8.0])),
+        ("gpt-4.1-mini", openai_flat([0.40, 0.10, 1.60])),
+        ("gpt-4o", openai_flat([2.50, 1.25, 10.0])),
+        ("gpt-4o-mini", openai_flat([0.15, 0.075, 0.60])),
         // Codex auto-review safety checks are free:
         // https://help.openai.com/en/articles/20001106-codex-rate-card
-        ("codex-auto-review", p(Rates::new(0.0, 0.0, 0.0, 0.0, 0.0))),
+        ("codex-auto-review", openai_flat([0.0, 0.0, 0.0])),
     ]
 }
 
@@ -233,6 +277,7 @@ impl PriceBook {
             let price = Price {
                 base: rates,
                 long: None,
+                exact: false,
             };
             match self.entries.iter_mut().find(|(k, _)| *k == prefix) {
                 Some(slot) => slot.1 = price,
@@ -245,7 +290,13 @@ impl PriceBook {
         let model = normalize(model);
         self.entries
             .iter()
-            .filter(|(prefix, _)| matches_prefix(&model, prefix))
+            .filter(|(prefix, price)| {
+                if price.exact {
+                    matches_snapshot(&model, prefix)
+                } else {
+                    matches_prefix(&model, prefix)
+                }
+            })
             .max_by_key(|(prefix, _)| prefix.len())
             .map(|(_, p)| p)
     }
@@ -308,6 +359,20 @@ fn matches_prefix(model: &str, prefix: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['-', '@', '[', ':', '.', '_']))
 }
 
+/// `id` matches when the model id is `id` itself or `id` plus a dated
+/// snapshot suffix, such as `gpt-4.1-2025-04-14`.
+fn matches_snapshot(model: &str, id: &str) -> bool {
+    model.strip_prefix(id).is_some_and(|rest| {
+        let b = rest.as_bytes();
+        rest.is_empty()
+            || (b.len() == 11
+                && b.iter().enumerate().all(|(i, c)| match i {
+                    0 | 5 | 8 => *c == b'-',
+                    _ => c.is_ascii_digit(),
+                }))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,7 +403,6 @@ mod tests {
         assert!(book.knows("us.anthropic.claude-sonnet-4-5-20250929-v1:0"));
         assert!(book.knows("anthropic/claude-haiku-4-5"));
         assert!(book.knows("claude-opus-5-5[1m]"));
-        assert!(!book.knows("gpt-4.1"));
         assert!(!book.knows("claude-opus-55"));
     }
 
@@ -414,6 +478,41 @@ mod tests {
         let usd = book.cost("gpt-6.2-sol", &short).unwrap();
         assert!((usd - (0.2 + 0.01 + 0.1)).abs() < 1e-9);
         assert_eq!(book.cost("codex-auto-review", &short), Some(0.0));
+    }
+
+    #[test]
+    fn older_openai_models_and_snapshots_resolve() {
+        let book = PriceBook::builtin();
+        let b = tokens(1_000_000, 1_000_000);
+        let cost = |m: &str| book.cost(m, &b).unwrap();
+        assert!((cost("gpt-4.1") - 10.0).abs() < 1e-9);
+        assert!((cost("gpt-4.1-2025-04-14") - 10.0).abs() < 1e-9);
+        assert!((cost("gpt-4.1-mini") - 2.0).abs() < 1e-9);
+        assert!((cost("openai/gpt-4o-mini-2024-07-18") - 0.75).abs() < 1e-9);
+        assert!((cost("gpt-5.4-mini") - 5.25).abs() < 1e-9);
+        // Short context: 0.1M * 0.20 in + 0.1M * 1.20 out.
+        let short = tokens(100_000, 100_000);
+        assert!((book.cost("gpt-5.6-luna", &short).unwrap() - 0.14).abs() < 1e-9);
+        // Siblings the pricing page does not list stay unpriced instead of
+        // borrowing a parent's rates.
+        assert!(!book.knows("gpt-4.1-nano"));
+        assert!(!book.knows("gpt-4o-transcribe"));
+        assert!(!book.knows("gpt-5.2-codex"));
+        assert!(!book.knows("gpt-5.1-codex-mini"));
+        assert!(!book.knows("gpt-5"));
+    }
+
+    #[test]
+    fn openai_pro_models_bill_cached_tokens_as_input() {
+        let book = PriceBook::builtin();
+        let b = Billable {
+            cache_read: 100_000,
+            ..Default::default()
+        };
+        assert!((book.cost("gpt-5.5-pro", &b).unwrap() - 3.0).abs() < 1e-9);
+        // Over 272k, gpt-5.4 pays its long rates for the whole request.
+        let long = tokens(300_000, 0);
+        assert!((book.cost("gpt-5.4", &long).unwrap() - 1.5).abs() < 1e-9);
     }
 
     #[test]
