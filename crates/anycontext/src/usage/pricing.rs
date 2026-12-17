@@ -242,7 +242,8 @@ fn builtin() -> Vec<(&'static str, Price)> {
         ("gpt-4o-mini", openai_flat([0.15, 0.075, 0.60])),
         // Codex auto-review safety checks are free:
         // https://help.openai.com/en/articles/20001106-codex-rate-card
-        ("codex-auto-review", openai_flat([0.0, 0.0, 0.0])),
+        // Prefix match, so a variant id stays free too.
+        ("codex-auto-review", p(Rates::new(0.0, 0.0, 0.0, 0.0, 0.0))),
     ]
 }
 
@@ -280,7 +281,14 @@ impl PriceBook {
                 exact: false,
             };
             match self.entries.iter_mut().find(|(k, _)| *k == prefix) {
-                Some(slot) => slot.1 = price,
+                // An override keeps how the built-in entry matches, so
+                // overriding `gpt-4.1` does not claim `gpt-4.1-nano`.
+                Some(slot) => {
+                    slot.1 = Price {
+                        exact: slot.1.exact,
+                        ..price
+                    }
+                }
                 None => self.entries.push((prefix, price)),
             }
         }
@@ -451,6 +459,17 @@ mod tests {
         };
         let usd = book.cost("gpt-7-nova", &b).unwrap();
         assert!((usd - (2.0 + 0.2 + 8.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn overrides_keep_exact_matching() {
+        let mut book = PriceBook::builtin();
+        let overrides: BTreeMap<String, Rates> =
+            serde_yaml_ng::from_str("gpt-4.1:\n  input: 1\n  output: 4\n").unwrap();
+        book.apply(overrides);
+        assert!((book.cost("gpt-4.1", &tokens(1_000_000, 0)).unwrap() - 1.0).abs() < 1e-9);
+        assert!(!book.knows("gpt-4.1-nano"));
+        assert!(book.knows("codex-auto-review-mini"));
     }
 
     #[test]
