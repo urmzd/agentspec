@@ -3,7 +3,7 @@ members = ["crates/*"]
 resolver = "2"
 
 [workspace.package]
-version = "0.21.0"
+version = "0.22.0"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/urmzd/anycontext"
@@ -12,7 +12,7 @@ homepage = "https://github.com/urmzd/anycontext"
 
 [workspace.dependencies]
 # Internal SDK crate
-anycontext-sdk = { path = "crates/anycontext-sdk", version = "0.21.0" }
+anycontext-sdk = { path = "crates/anycontext-sdk", version = "0.22.0" }
 
 # Error handling
 thiserror = "2"

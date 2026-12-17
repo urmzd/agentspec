@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.22.0 -->
+## 0.22.0 (2026-12-17)
+
+### Features
+
+- **usage**: price every text model on the OpenAI pricing page (#46) ([3ba754a](https://github.com/urmzd/anycontext/commit/3ba754aff0c003fb3d0d1a952f5ec5c983190749))
+
+[Full Changelog](https://github.com/urmzd/anycontext/compare/v0.21.0...v0.22.0)
+
+
 <!-- sr:release 0.21.0 -->
 ## 0.21.0 (2026-12-16)
 
