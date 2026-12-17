@@ -367,17 +367,19 @@ fn matches_prefix(model: &str, prefix: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['-', '@', '[', ':', '.', '_']))
 }
 
-/// `id` matches when the model id is `id` itself or `id` plus a dated
-/// snapshot suffix, such as `gpt-4.1-2025-04-14`.
+/// `id` matches when the model id is `id` itself, optionally with a dated
+/// snapshot suffix (`gpt-4.1-2025-04-14`), and then optionally a routing or
+/// context tag (`@`, `[`, `:`) that never names a sibling model.
 fn matches_snapshot(model: &str, id: &str) -> bool {
     model.strip_prefix(id).is_some_and(|rest| {
         let b = rest.as_bytes();
-        rest.is_empty()
-            || (b.len() == 11
-                && b.iter().enumerate().all(|(i, c)| match i {
-                    0 | 5 | 8 => *c == b'-',
-                    _ => c.is_ascii_digit(),
-                }))
+        let dated = b.len() >= 11
+            && b[..11].iter().enumerate().all(|(i, c)| match i {
+                0 | 5 | 8 => *c == b'-',
+                _ => c.is_ascii_digit(),
+            });
+        let tail = if dated { &rest[11..] } else { rest };
+        tail.is_empty() || tail.starts_with(['@', '[', ':'])
     })
 }
 
@@ -519,6 +521,10 @@ mod tests {
         assert!(!book.knows("gpt-5.2-codex"));
         assert!(!book.knows("gpt-5.1-codex-mini"));
         assert!(!book.knows("gpt-5"));
+        // Routing and context tags are not siblings.
+        assert!(book.knows("openai/gpt-6-sol:online"));
+        assert!(book.knows("gpt-4.1-2025-04-14@azure"));
+        assert!(!book.knows("gpt-4.1-2025-04-14-nano"));
     }
 
     #[test]
